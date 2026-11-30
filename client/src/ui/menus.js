@@ -25,10 +25,11 @@ export class Menus {
     $('hCoins').innerHTML = `<span class="coin-c">${icon('coin')}</span><span id="mCoins">0</span><i class="plus">${icon('plus')}</i>`;
     $('hGems').innerHTML = `<span class="gem-c">${icon('gem')}</span><span id="mGems">0</span><i class="plus">${icon('plus')}</i>`;
     $('hProfile').innerHTML = icon('user'); $('hGear').innerHTML = icon('settings');
-    $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span>JOUER<small id="playMap"></small></span>`;
-    $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span>MULTIJOUEUR<small>En ligne · classé · même écran</small></span>`;
-    $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span>PARAMÈTRES`;
-    $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span>CRÉDITS`;
+    const chev = `<span class="chev">${icon('chevron-right')}</span>`;
+    $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span><span class="keyhint">Entrée</span>`;
+    $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR<small>En ligne · classé · même écran</small></span>${chev}`;
+    $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span><span class="mt">PARAMÈTRES<small>Graphismes · son · touches</small></span>${chev}`;
+    $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span><span class="mt">CRÉDITS<small>L'équipe et tes statistiques</small></span>${chev}`;
     $('bMaps').innerHTML = icon('map') + ' Lieux';
     $('bShop').innerHTML = icon('store') + ' Boutique';
     $('bMissions').innerHTML = icon('scroll-text') + ' Missions<span class="badge" id="mBadge"></span>';
@@ -111,8 +112,15 @@ export class Menus {
   }
   renderChar() {
     const a = this.app, s = this.save, sh = SHIPS[a.browse], owned = s.ships.includes(sh.id), sel = s.ship === sh.id;
-    $('chName').innerHTML = `<i style="background:${sh.color}"></i>${esc(sh.name)}`;
+    $('chName').innerHTML = `<i style="background:${sh.color}"></i>${esc(sh.name)}<span class="count">${s.ships.length}/${SHIPS.length}</span>`;
     $('chDesc').textContent = sh.desc;
+    // Jauges : vie et vitesse comparées aux autres survivants
+    const hpV = 100 + sh.hp, hpMax = 100 + Math.max(...SHIPS.map(x => x.hp)), spV = sh.spd, spMin = Math.min(...SHIPS.map(x => x.spd)), spMax = Math.max(...SHIPS.map(x => x.spd));
+    const bar = (label, frac, val, col) => `<div class="cstat"><span>${label}</span><span class="bar"><i style="width:${Math.round(frac * 100)}%;background:${col}"></i></span><b>${val}</b></div>`;
+    let cs = $('chStats');
+    if (!cs) { cs = document.createElement('div'); cs.id = 'chStats'; cs.className = 'cstats'; $('chDesc').after(cs); }
+    cs.innerHTML = bar('Vie', 0.35 + 0.65 * (hpV - 100) / (hpMax - 100), hpV + ' PV', 'linear-gradient(90deg,#ff9a9a,#e63946)')
+      + bar('Vitesse', 0.35 + 0.65 * (spV - spMin) / (spMax - spMin), Math.round(spV * 100) + ' %', 'linear-gradient(90deg,#9be9ff,#4aa8ff)');
     $('chTags').innerHTML = Object.keys(sh.start).map(k => `<span class="tag">${icon(UPG[k].icon)} ${UPG[k].name}</span>`).join('') +
       (sh.hp ? `<span class="tag">${icon('heart')} +${sh.hp} PV</span>` : '') + (sh.spd !== 1 ? `<span class="tag">${icon('footprints')} ${sh.spd > 1 ? '+' : ''}${Math.round((sh.spd - 1) * 100)} %</span>` : '');
     const btn = $('chAct'), can = sh.gems ? s.gems >= sh.gems : s.coins >= sh.cost;
@@ -537,20 +545,64 @@ export class Menus {
   /* ---------- Pause, seconde chance, fin de partie ---------- */
   openPause(online) {
     const a = this.app, P = this.panel('pPause'), view = a.session.view, p = view.playerById(a.me);
-    P.innerHTML = this.head(online ? 'MENU' : 'PAUSE', 'pause') + `
-      ${online ? `<p class="tip">${icon('info')} La partie continue en ligne pendant que ce menu est ouvert.</p>` : ''}
-      <div class="tags" style="justify-content:flex-start">${p ? UPGS.filter(u => p.up[u.id]).map(u => `<span class="tag" ${p.evo[u.id] ? 'style="background:#fff1a8"' : ''}>${icon(u.icon)} ${p.evo[u.id] ? EVOS[u.id].name : u.name} · ${p.up[u.id] >= u.max ? 'MAX' : 'niv. ' + p.up[u.id]}</span>`).join('') : ''}</div>
-      ${online ? '' : `<div class="stitle">${icon('scroll-text')} Missions</div><div class="list">${this.missionsHTML(true)}</div>`}
-      <div class="btns"><button class="btn primary big" id="bResume">${icon('play')} Reprendre</button><button class="btn" id="bPSet">${icon('settings')} Paramètres</button><button class="btn danger" id="bQuit">${icon('log-out')} ${online ? 'Quitter la partie' : 'Abandonner'}</button></div>`;
+    if (!p) return;
+    const K = this.save.settings.keys;
+    const pips = (l, max) => `<span class="lvpips">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
+    const weapons = WEAPON_IDS.filter(w => p.up[w]);
+    const slots = [];
+    for (let i = 0; i < MAX_WEAPONS; i++) {
+      const id = weapons[i];
+      if (!id) { slots.push(`<div class="wslot empty"><span class="wi">${icon('plus')}</span><div><b>Emplacement libre</b><small>Une nouvelle arme apparaîtra dans tes choix</small></div></div>`); continue; }
+      const u = UPG[id], l = p.up[id], evo = p.evo[id], ev = EVOS[id];
+      const hint = evo ? `<small class="evo-ok">${icon('sparkles')} Évolution : ${ev.info}</small>`
+        : l >= u.max ? `<small>${(p.up[ev.need] || 0) > 0 ? icon('sparkles') + ' Évolution au prochain niveau' : 'Évolue avec ' + UPG[ev.need].name}</small>`
+        : `<small>${u.info}</small>`;
+      slots.push(`<div class="wslot ${evo ? 'evo' : l >= u.max ? 'max' : ''}"><span class="wi">${icon(u.icon)}</span><div class="wb"><b>${evo ? ev.name : u.name}${evo ? ' <span class="rar evo">ÉVOLUÉE</span>' : l >= u.max ? ' <span class="rar epic">MAX</span>' : ''}</b>${pips(l, u.max)}${hint}</div></div>`);
+    }
+    const passives = UPGS.filter(u => !u.weapon && p.up[u.id]);
+    const modeName = view.mode === 'versus' ? 'Classé' : view.mode === 'coop' ? 'Coop' : 'Solo';
+    P.className = 'panel wide pausep';
+    P.innerHTML = `
+      <div class="pz">
+        <div class="pz-left">
+          <div class="pz-title"><span class="pz-ic">${icon('pause')}</span><div><h2>${online ? 'MENU' : 'PAUSE'}</h2><div class="pz-sub">${icon(view.map.icon)} ${view.map.name} · ${modeName}</div></div></div>
+          <div class="pz-stats">
+            <div><span>${icon('clock')}</span><b>${fmtTime(view.t)}</b><small>Temps</small></div>
+            <div><span>${icon('zombie')}</span><b>${fmtNum(p.kills)}</b><small>Zombies</small></div>
+            <div><span>${icon('star')}</span><b>${p.lvl}</b><small>Niveau</small></div>
+            <div><span class="coin-c">${icon('coin')}</span><b>${p.runCoins}</b><small>Pièces</small></div>
+          </div>
+          <div class="pz-hp"><span>${icon('heart')} ${Math.ceil(p.hp)} / ${p.maxHp} PV</span><div class="pbar big"><i style="width:${Math.round(Math.max(0, p.hp / p.maxHp) * 100)}%"></i></div></div>
+          <div class="pz-goals">
+            ${!online && view.nextBoss ? `<div>${icon('boss')} Prochain Mastodonte<b>${fmtTime(Math.max(0, view.nextBoss - view.t))}</b></div>` : ''}
+            ${!online ? `<div>${icon('trophy')} Record ${esc(view.map.name)}<b>${fmtTime(this.save.mapBest[view.map.id] || 0)}</b></div>` : ''}
+            ${!online && view.t < 420 ? `<div>${icon('moon')} Nuit sanglante<b>${fmtTime(420 - view.t)}</b></div>` : ''}
+          </div>
+          ${online ? `<p class="pz-note">${icon('info')} La partie continue en ligne pendant que ce menu est ouvert.</p>` : ''}
+          <div class="pz-btns">
+            <button class="btn primary big" id="bResume">${icon('play')} REPRENDRE</button>
+            <button class="btn" id="bPSet">${icon('settings')} Paramètres</button>
+            <button class="btn danger" id="bQuit">${icon('log-out')} ${online ? 'Quitter la partie' : 'Abandonner'}</button>
+          </div>
+          <div class="pz-keys kbd-only"><span><kbd>${esc(keyLabel(K.dash[0]))}</kbd> Roulade</span><span><kbd>${esc(keyLabel(K.nova[0]))}</kbd> Méga-Bombe</span><span><kbd>${esc(keyLabel(K.over[0]))}</kbd> Rage</span><span><kbd>${esc(keyLabel(K.hole[0]))}</kbd> Tornade</span></div>
+        </div>
+        <div class="pz-right">
+          <div class="stitle">${icon('swords')} Armes · ${weapons.length}/${MAX_WEAPONS}</div>
+          <div class="wslots">${slots.join('')}</div>
+          <div class="stitle">${icon('sparkles')} Bonus</div>
+          <div class="pchips">${passives.length ? passives.map(u => `<span class="pchip">${icon(u.icon)}<b>${u.name}</b>${pips(p.up[u.id], u.max)}</span>`).join('') : '<span class="muted">Aucun bonus pour l\'instant : ils apparaissent dans les choix de niveau.</span>'}</div>
+          ${online ? '' : `<div class="stitle">${icon('scroll-text')} Missions</div><div class="list">${this.missionsHTML(true)}</div>`}
+        </div>
+      </div>`;
     $('bResume').onclick = () => a.setState('play', null);
     $('bPSet').onclick = () => this.open('pSettings');
     $('bQuit').onclick = () => {
       if (online) { a.net.leaveRoom(); a.endSession(); this.refreshHome(); a.setState('menu', 'home'); }
       else { a.session.world.over = true; a.finishLocal(); }
     };
-    this.wireClose('pPause', () => a.setState('play', null));
     a.setState(online ? 'play' : 'pause', 'pPause');
     if (online) a.state = 'play';
+    if (!a.input.touch && a.input.pads.length) $('bResume').focus();
   }
   openRevive() {
     const a = this.app, s = this.save, P = this.panel('pRevive');
@@ -563,6 +615,7 @@ export class Menus {
     const go = gems => {
       if (gems) { if (s.gems < REVIVE_GEMS) return; s.gems -= REVIVE_GEMS; } else { if (s.coins < REVIVE_COST) return; s.coins -= REVIVE_COST; }
       persist(s);
+      for (const q of a.session.world.players) { q.opts = null; }
       for (const e of (a.session.revive(), a.session.drainEvents())) a.onEvent(e);
       a.setState('play', null);
     };

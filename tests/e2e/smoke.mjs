@@ -57,7 +57,7 @@ await pg.screenshot({ path: OUT + 'revive.png' });
 await pg.click('#rvC'); await pg.waitForTimeout(800);
 r.afterRevive = await pg.evaluate(() => window.__app.state + ' hp=' + Math.round(window.__app.session.world.players[0].hp));
 await clearLv();
-await pg.evaluate(() => { const w = window.__app.session.world, p = w.players[0]; p.inv = 0; p.ghost = 0; p.hp = 1; w.hitPlayer(p, 999); });
+await pg.evaluate(() => { const w = window.__app.session.world, p = w.players[0]; for (const q of w.players) { q.opts = null; q.pendingLv = 0; q.xpNext = 1e9; } p.inv = 0; p.ghost = 0; p.hp = 1; w.hitPlayer(p, 999); });
 await pg.waitForTimeout(1200);
 r.over = await pg.evaluate(() => window.__app.state);
 await pg.screenshot({ path: OUT + 'over.png' });

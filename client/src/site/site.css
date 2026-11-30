@@ -1,5 +1,7 @@
 /* Site : accueil et classement (même identité visuelle que le jeu) */
-html, body { overflow: auto; height: auto; min-height: 100%; background: #16221a; color: #fff6e3; user-select: auto; -webkit-user-select: auto; }
+/* Le jeu bloque le défilement ; le site doit défiler normalement (molette, tactile) */
+html { overflow-y: auto; height: auto; overscroll-behavior: auto; }
+body { overflow: visible; height: auto; min-height: 100%; overscroll-behavior: auto; background: #16221a; color: #fff6e3; user-select: auto; -webkit-user-select: auto; }
 a { color: inherit; }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 .nav { position: sticky; top: 0; z-index: 20; background: rgba(22, 34, 26, .86); backdrop-filter: blur(8px); border-bottom: 3px solid #0e1611; }

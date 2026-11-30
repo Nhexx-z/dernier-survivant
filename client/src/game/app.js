@@ -289,13 +289,13 @@ export class App {
       const target = clamp(near / 60 + (boss ? 0.4 : 0) + (view.t > 300 ? 0.15 : 0), 0, 1);
       this.audio.intensity += (target - this.audio.intensity) * Math.min(1, dt * 0.8);
     }
+    // Fin de partie (prioritaire sur un choix d'amélioration arrivé au même instant)
+    if (!S.net && S.over && (this.state === 'play' || this.state === 'levelup')) this.onLocalOver();
     // Choix d'amélioration
-    if (!S.net) {
+    else if (!S.net) {
       const need = S.needsChoice();
       if (need && this.state === 'play') this.menus.openLevelUp(need);
     } else this.menus.updateLevelStrip(me);
-    // Fin de partie
-    if (!S.net && S.over && this.state === 'play') this.onLocalOver();
     // Missions (solo)
     if (!S.net && this.state === 'play') {
       this.missionT -= dt;
