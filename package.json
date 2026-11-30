@@ -1,0 +1,31 @@
+{
+  "name": "dernier-survivant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jeu de survie zombie en 3D dans le navigateur, avec multijoueur en ligne et mode classé.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --watch server/src/index.js",
+    "dev:client": "vite --config client/vite.config.js",
+    "build": "vite build --config client/vite.config.js",
+    "start": "node server/src/index.js",
+    "test": "node --test \"tests/unit/*.test.js\" \"tests/server/*.test.js\"",
+    "test:e2e": "node tests/e2e/run.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.149.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/lilita-one": "^5.1.0",
+    "concurrently": "^9.1.0",
+    "lucide-static": "^0.460.0",
+    "vite": "^5.4.11"
+  }
+}

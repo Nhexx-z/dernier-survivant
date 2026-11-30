@@ -1,0 +1,8 @@
+node_modules/
+client/dist/
+data/
+.env
+*.log
+test-results/
+tests/e2e/out/
+.DS_Store
