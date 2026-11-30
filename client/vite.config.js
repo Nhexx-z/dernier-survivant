@@ -7,6 +7,8 @@ const server = process.env.DEV_SERVER || 'http://localhost:8080';
 
 export default defineConfig({
   root,
+  // Chemins relatifs : le site fonctionne à la racine d'un domaine comme dans un sous-dossier (GitHub Pages)
+  base: process.env.VITE_BASE || './',
   publicDir: resolve(root, 'public'),
   server: {
     port: 5173,

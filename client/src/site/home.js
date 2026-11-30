@@ -1,4 +1,4 @@
-import { hydrateIcons, getJSON, esc, rankBadge, flag } from './common.js';
+import { hydrateIcons, getJSON, esc, rankBadge, flag, STATIC_ONLY } from './common.js';
 
 hydrateIcons();
 const srv = document.getElementById('srv');
@@ -11,6 +11,6 @@ getJSON('/api/leaderboard').then(d => {
     : '<div class="empty">Personne n\'est encore classé. Sois le premier !</div>';
 }).catch(() => {
   srv.className = 'status bad';
-  srv.lastChild.textContent = 'Serveur multijoueur injoignable · le solo fonctionne';
-  document.getElementById('lbmini').innerHTML = '<div class="empty">Classement indisponible pour le moment.</div>';
+  srv.lastChild.textContent = STATIC_ONLY ? 'Solo et coop locale disponibles · multijoueur en ligne bientôt' : 'Serveur multijoueur injoignable · le solo fonctionne';
+  document.getElementById('lbmini').innerHTML = STATIC_ONLY ? '<div class="empty">Le classement apparaîtra dès que le serveur multijoueur sera en ligne.</div>' : '<div class="empty">Classement indisponible pour le moment.</div>';
 });

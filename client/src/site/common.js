@@ -9,12 +9,14 @@ import { icon, flag } from '../ui/icons.js';
 import { rankOf } from '../../../shared/rating.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SERVER = (import.meta.env && import.meta.env.VITE_SERVER_URL) || '';
+import { SERVER, STATIC_ONLY } from '../net/config.js';
+export { STATIC_ONLY };
 // Icônes déclarées en HTML : data-ic="nom"
 export function hydrateIcons(root = document) {
   for (const el of root.querySelectorAll('[data-ic]')) { el.insertAdjacentHTML('afterbegin', icon(el.dataset.ic) + (el.textContent.trim() ? ' ' : '')); el.removeAttribute('data-ic'); }
 }
 export async function getJSON(path) {
+  if (STATIC_ONLY) throw new Error('static');
   const r = await fetch(SERVER + path);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();

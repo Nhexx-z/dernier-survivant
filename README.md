@@ -102,6 +102,16 @@ docker build -t dernier-survivant .
 docker run -p 8080:8080 -e DATABASE_URL=postgres://... dernier-survivant
 ```
 
+### GitHub Pages (site statique) + serveur séparé
+Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie le site et le jeu sur `https://<utilisateur>.github.io/dernier-survivant/` à chaque mise à jour.
+
+1. Active Pages une seule fois : **Settings → Pages → Source : GitHub Actions**.
+2. Sur GitHub Pages seul, le solo et la coop sur le même écran fonctionnent. Le multijoueur affiche « bientôt disponible », car Pages n'héberge pas de serveur.
+3. Pour activer le multijoueur depuis Pages :
+   - déploie le serveur (Render, Docker…) avec `ALLOWED_ORIGINS=https://<utilisateur>.github.io` ;
+   - ajoute l'adresse du serveur dans **Settings → Secrets and variables → Actions → Variables → `SERVER_URL`** ;
+   - relance le workflow.
+
 ## Tests
 
 ```bash

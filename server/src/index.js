@@ -57,6 +57,16 @@ export async function start(opts = {}) {
 
   async function api(req, res, path) {
     const ip = ipOf(req);
+    // CORS : autorise le site hébergé ailleurs (ex. GitHub Pages) s'il figure dans ALLOWED_ORIGINS
+    const origin = req.headers.origin;
+    if (origin && ORIGINS.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     try {
       if (path === '/api/health') return json(res, 200, { ok: true, online: hub.online, rooms: hub.rooms.size, store: store.kind });
       if (path === '/api/leaderboard' && req.method === 'GET') {

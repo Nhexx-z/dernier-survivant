@@ -4,7 +4,7 @@ import { mapById, SIM_DT, ZT } from '../../../shared/data.js';
 import { PropField } from '../../../shared/obstacles.js';
 import { persist, grantAccountXp } from '../game/save.js';
 
-const SERVER = (import.meta.env && import.meta.env.VITE_SERVER_URL) || '';
+import { SERVER, STATIC_ONLY } from './config.js';
 const TOKEN_KEY = 'ds-token', RESUME_KEY = 'ds-resume';
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* rien */ } } };
 
@@ -15,10 +15,12 @@ export class NetClient {
     this.token = store.get(TOKEN_KEY); this.room = null; this.rooms = []; this.queue = null; this.myId = null;
     this.waiters = []; this.retry = 0; this.rtt = 0; this.pingT = 0; this.inT = 0; this.session = null;
     this.wantReconnect = false;
-    if (this.token) this.fetchMe();
+    if (STATIC_ONLY) this.status = 'unavailable';
+    else if (this.token) this.fetchMe();
   }
   base() { return SERVER || location.origin; }
   async api(path, method = 'GET', body) {
+    if (STATIC_ONLY) return { ok: false, error: 'Le serveur multijoueur n\'est pas encore en ligne sur cette version du site.' };
     try {
       const r = await fetch(this.base() + path, { method, headers: { 'Content-Type': 'application/json', ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const j = await r.json().catch(() => ({}));
@@ -45,6 +47,7 @@ export class NetClient {
 
   /* ---------- WebSocket ---------- */
   connect(force) {
+    if (STATIC_ONLY) { this.status = 'unavailable'; return; }
     if (this.status === 'connecting' || this.status === 'online') return;
     if (!force && this.retryAt && performance.now() < this.retryAt) return;
     this.status = 'connecting'; this.refreshUi();
@@ -71,7 +74,7 @@ export class NetClient {
     };
   }
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
-  whenOnline(fn) { if (this.status === 'online') fn(); else { this.waiters.push(fn); this.connect(true); } }
+  whenOnline(fn) { if (STATIC_ONLY) return; if (this.status === 'online') fn(); else { this.waiters.push(fn); this.connect(true); } }
   refreshUi() {
     const a = this.app, ov = a.overlay;
     if (!a.menus) return;
@@ -119,6 +122,7 @@ export class NetClient {
     }
   }
   update(dt) {
+    if (STATIC_ONLY) return;
     if (this.status !== 'online') { if (this.app.overlay === 'pMulti' && this.status === 'off' && !this.retryAt) this.connect(); return; }
     this.pingT -= dt;
     if (this.pingT <= 0) { this.pingT = 3; this.send({ t: 'ping', c: performance.now() }); }

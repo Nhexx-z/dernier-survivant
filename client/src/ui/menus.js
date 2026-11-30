@@ -170,6 +170,19 @@ export class Menus {
   renderMulti() {
     const a = this.app, N = a.net, P = this.panel('pMulti'), s = this.save;
     const st = N.status;
+    if (st === 'unavailable' && this.multiTab === 'online') {
+      P.innerHTML = this.head('MULTIJOUEUR', 'users') + `
+        <div class="tabs"><button class="tab on" data-t="online">${icon('globe')} En ligne</button><button class="tab" data-t="local">${icon('gamepad-2')} Même écran</button></div>
+        <div class="mcard" style="align-items:center;text-align:center"><h3>${icon('wifi-off')} Multijoueur en ligne bientôt disponible</h3>
+        <p>Cette version du site est hébergée sur GitHub Pages, qui ne peut héberger que des pages statiques. Le serveur multijoueur (parties en ligne, mode classé, comptes, classement) doit être déployé séparément ; il sera relié à ce site dès qu'il sera en ligne.</p>
+        <p>En attendant, le <b>solo</b> et la <b>coop à 2 sur le même écran</b> fonctionnent entièrement.</p>
+        <div class="btns" style="margin-top:6px"><button class="btn primary" id="goLocal">${icon('users')} Coop sur le même écran</button><button class="btn" id="goSolo">${icon('play')} Jouer en solo</button></div></div>`;
+      for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.multiTab = t.dataset.t; this.renderMulti(); };
+      $('goLocal').onclick = () => { this.multiTab = 'local'; this.renderMulti(); };
+      $('goSolo').onclick = () => a.startLocal(false);
+      this.wireClose('pMulti');
+      return;
+    }
     const stHtml = st === 'online' ? `<span class="netstate ok">${icon('wifi')} Connecté · ${N.online} joueur${N.online > 1 ? 's' : ''} en ligne</span>`
       : st === 'connecting' ? `<span class="netstate wait">${icon('loader-circle', 'spin')} Connexion au serveur…</span>`
       : `<span class="netstate bad">${icon('wifi-off')} Hors ligne</span> <button class="btn small" id="mRetry">${icon('refresh-cw')} Réessayer</button>`;
@@ -272,6 +285,11 @@ export class Menus {
   /* ---------- Compte en ligne ---------- */
   renderAccount() {
     const a = this.app, N = a.net, P = this.panel('pAccount'), acc = N.account;
+    if (N.status === 'unavailable') {
+      P.innerHTML = this.head('COMPTE', 'user') + `<p class="sub">Les comptes servent au mode classé en ligne. Ils seront disponibles dès que le serveur multijoueur sera déployé. Ta progression solo est enregistrée dans ce navigateur.</p>`;
+      this.wireClose('pAccount');
+      return;
+    }
     if (!acc) {
       P.innerHTML = this.head('COMPTE', 'user') + `
         <p class="sub">Un compte gratuit enregistre ton classement, tes statistiques et ton historique de parties classées. Pas d'e-mail demandé.</p>
@@ -301,7 +319,7 @@ export class Menus {
           ${this.stat('clock', fmtTime(acc.bestTime || 0), 'Plus longue survie')}${this.stat('award', acc.bestPlace ? ord(acc.bestPlace) : '—', 'Meilleure place')}</div>
         <div class="stitle">${icon('history')} Dernières parties</div>
         <div class="list" id="hist"><p class="muted">Chargement…</p></div>
-        <div class="btns"><a class="btn" href="/leaderboard.html" target="_blank" rel="noopener">${icon('chart-column')} Classement mondial</a><button class="btn danger" id="aOut">${icon('log-out')} Se déconnecter</button></div>`;
+        <div class="btns"><a class="btn" href="leaderboard.html" target="_blank" rel="noopener">${icon('chart-column')} Classement mondial</a><button class="btn danger" id="aOut">${icon('log-out')} Se déconnecter</button></div>`;
       $('aOut').onclick = () => { N.logout(); this.refreshHome(); this.renderAccount(); };
       N.history().then(h => {
         const el = $('hist'); if (!el) return;
