@@ -1,0 +1,18 @@
+# Blueprint Render : https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: dernier-survivant
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: TRUST_PROXY
+        value: "true"
+      # Base PostgreSQL (Neon, Render Postgres…) : à renseigner dans le tableau de bord, jamais dans ce fichier
+      - key: DATABASE_URL
+        sync: false

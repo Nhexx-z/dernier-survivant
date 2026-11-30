@@ -256,7 +256,7 @@ export class Hud {
     }
     this.abilities(p, view, ts, touch, coop, W, H, B);
     // Radar
-    if (!mob || !touch) this.radar(view, me, L, B - (touch ? 0 : 0), mode, core);
+    if (!touch) this.radar(view, me, L, B, mode, core);
     // Améliorations en attente (mode en ligne : non bloquant)
     if (pending) this.text(`AMÉLIORATION PRÊTE — touches 1, 2, 3`, W / 2, H - 150, 15, '#ffcb3d', 'center', 4);
     // Aide de début de partie

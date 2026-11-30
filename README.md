@@ -1,0 +1,137 @@
+# Dernier Survivant
+
+Jeu de survie zombie en 3D, jouable directement dans le navigateur.
+
+- **Solo** et **coop à 2 sur le même écran**.
+- **Coop en ligne** jusqu'à 4 joueurs.
+- **Mode classé « Dernier Survivant »** de 2 à 8 joueurs, avec MMR, rangs, historique et classement mondial.
+
+Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu choisis tes améliorations, tu fais évoluer tes armes, et tu tiens le plus longtemps possible.
+
+![Une horde dans la prairie](client/public/img/shot-play.jpg)
+
+## Sommaire
+- [Fonctionnalités](#fonctionnalités)
+- [Démarrage rapide](#démarrage-rapide)
+- [Architecture](#architecture)
+- [Configuration](#configuration-variables-denvironnement)
+- [Déploiement](#déploiement)
+- [Tests](#tests)
+- [Sécurité](#sécurité)
+- [Licences](#licences)
+
+## Fonctionnalités
+
+| Domaine | Contenu |
+|---|---|
+| **Jeu** | 5 lieux (prairie, forêt, ville, désert, cimetière) avec cycle jour/nuit, 6 survivants, 7 armes et leurs 7 évolutions, 7 bonus passifs, 4 compétences (roulade, Méga-Bombe, rage, tornade), 6 types de zombies de tailles variables, élites, Mastodontes, « nuit sanglante » après 7 minutes |
+| **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance |
+| **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
+| **Compétitif** | Arène partagée ; les victimes remplissent une jauge de malédiction qui envoie une meute vers le rival en tête ; dernier debout gagnant ; MMR façon Elo multi-joueurs ; 6 rangs ; historique ; classement public |
+| **Graphismes** | Three.js : zombies animés par shader (un seul appel GPU pour toute la horde), survivant articulé, herbe instanciée, ciel dynamique, post-traitement (bloom, étalonnage), 5 profils de qualité dont un mode automatique |
+| **Interface** | Icônes vectorielles (Lucide + icônes maison), aucun emoji, touches modifiables, visée souris ou automatique, manettes, échelle d'interface, version tactile |
+| **Site** | Page d'accueil, présentation, captures réelles, classement, accès direct au jeu et au multijoueur |
+
+## Démarrage rapide
+
+Prérequis : **Node.js 20 ou plus récent**.
+
+```bash
+git clone https://github.com/Nhexx-z/dernier-survivant.git
+cd dernier-survivant
+npm install
+npm run build      # construit le site et le jeu dans client/dist
+npm start          # lance le serveur sur http://localhost:8080
+```
+
+Ouvre ensuite http://localhost:8080 : le site, le jeu (`/play.html`), le classement et le multijoueur sont servis par le même serveur.
+
+**Développement** (rechargement automatique du client et du serveur) :
+
+```bash
+npm run dev        # client Vite sur http://localhost:5173, serveur sur :8080
+```
+
+## Architecture
+
+```
+shared/   simulation du jeu commune au navigateur et au serveur (aucun accès au DOM)
+client/   site + jeu (Vite, Three.js) : rendu, interface, son, réseau
+server/   Node.js : fichiers statiques, API REST (comptes, classement), WebSocket (/ws)
+tests/    tests unitaires, d'intégration serveur et de bout en bout (Playwright)
+docs/     audit, architecture, direction artistique
+```
+
+- **Simulation unique** (`shared/world.js`) à pas fixe de 30 Hz, avec un générateur aléatoire à graine. En solo, le navigateur l'exécute. En ligne, seul le serveur l'exécute, et les clients ne font qu'afficher : un client modifié ne peut pas tricher sur les dégâts, les cooldowns ou les résultats.
+- **Réseau** :
+  - instantanés binaires à 15 Hz, environ 11 octets par zombie, limités à ce que chaque joueur voit ;
+  - interpolation des autres entités ;
+  - prédiction et correction de son propre déplacement ;
+  - reconnexion avec jeton de reprise.
+- Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Audit initial : [docs/AUDIT.md](docs/AUDIT.md). Direction artistique : [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
+
+## Configuration (variables d'environnement)
+
+Copie `.env.example` en `.env`, ou définis les variables chez ton hébergeur.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `PORT` | `8080` | Port HTTP / WebSocket |
+| `DATABASE_URL` | *(vide)* | PostgreSQL pour les comptes et le classement. **Recommandé en production.** Sans elle, les données vont dans un fichier JSON (`DATA_DIR`). |
+| `DATA_DIR` | `./data` | Dossier du fichier de données quand `DATABASE_URL` est vide |
+| `ALLOWED_ORIGINS` | *(vide)* | Origines autorisées pour le WebSocket, séparées par des virgules. Vide = même domaine que le serveur. |
+| `MAX_CONN_PER_IP` | `8` | Connexions WebSocket simultanées par adresse IP |
+| `TRUST_PROXY` | `true` | Lire l'adresse IP réelle dans `X-Forwarded-For` (derrière Render, Fly, Nginx…) |
+| `VITE_SERVER_URL` | *(vide)* | Au moment du build uniquement : adresse du serveur si le site est hébergé ailleurs que le serveur |
+
+## Déploiement
+
+Le serveur Node sert **à la fois** le site, le jeu, l'API et le WebSocket : un seul service suffit.
+
+### Render (recommandé, gratuit pour commencer)
+1. Crée un compte sur [render.com](https://render.com) et connecte ton GitHub.
+2. **New → Blueprint**, puis choisis ce dépôt. Le fichier [`render.yaml`](render.yaml) configure tout : build, démarrage, vérification de santé.
+3. Pour conserver les comptes et le classement, crée une base PostgreSQL gratuite (par exemple sur [Neon](https://neon.tech)) et renseigne `DATABASE_URL` dans les variables du service.
+
+> Sur l'offre gratuite de Render, le service se met en veille après 15 minutes sans visite. La première connexion suivante prend environ 30 à 60 secondes. Sans `DATABASE_URL`, les comptes sont perdus à chaque redémarrage.
+
+### Docker (n'importe quel hébergeur : Fly.io, Railway, VPS…)
+
+```bash
+docker build -t dernier-survivant .
+docker run -p 8080:8080 -e DATABASE_URL=postgres://... dernier-survivant
+```
+
+## Tests
+
+```bash
+npm test                         # simulation (9) + serveur multijoueur (8) : ~45 s
+npm run build && npm start &     # puis, avec Playwright installé :
+node tests/e2e/smoke.mjs         # parcours complet en solo dans un vrai navigateur
+node tests/e2e/online.mjs        # deux navigateurs qui jouent ensemble en ligne
+node tests/e2e/mobile.mjs        # téléphone en portrait et en paysage
+```
+
+## Sécurité
+
+**Mots de passe et sessions**
+- Mots de passe hachés avec scrypt et un sel unique.
+- Jetons de session aléatoires de 32 octets, dont seul le hachage est stocké.
+- Comparaison en temps constant ; aucun indice sur l'existence d'un pseudo.
+
+**Validation et protection contre les abus**
+- Pseudos validés côté serveur et toujours échappés à l'affichage.
+- Messages WebSocket limités à 4 Ko et à 60 par seconde.
+- Limite de connexions par IP et vérification de l'origine.
+- Limitation de débit sur l'API d'authentification.
+
+**En-têtes HTTP**
+- CSP stricte, `nosniff`, `X-Frame-Options`, `Referrer-Policy`.
+
+**Données publiques**
+- Les identifiants de compte ne sont jamais envoyés aux autres joueurs.
+- Aucun secret n'est présent dans le dépôt : la configuration passe par les variables d'environnement.
+
+## Licences
+- Code du jeu : MIT (voir [LICENSE](LICENSE)).
+- Dépendances : Three.js (MIT), Lucide (ISC), Lilita One et Inter (SIL OFL 1.1), ws (MIT), pg (MIT). Voir [LICENSES.md](LICENSES.md).

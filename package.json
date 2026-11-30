@@ -14,7 +14,9 @@
     "build": "vite build --config client/vite.config.js",
     "start": "node server/src/index.js",
     "test": "node --test --test-timeout=120000 \"tests/unit/*.test.js\" \"tests/server/*.test.js\"",
-    "test:e2e": "node tests/e2e/run.js"
+    "test:e2e": "node tests/e2e/run.js",
+    "icons": "node scripts/build-icons.mjs",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "license": "MIT",
   "dependencies": {
