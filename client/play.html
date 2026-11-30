@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b2a1d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Dernier Survivant : survie zombie en 3D dans le navigateur. Solo, coop et mode classé en ligne.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Jouer · Dernier Survivant</title>
+</head>
+<body>
+<canvas id="gl" class="layer"></canvas>
+<canvas id="hud" class="layer"></canvas>
+<div id="safe"></div>
+
+<div id="loading">
+  <div class="logo">DERNIER <span>SURVIVANT</span></div>
+  <div class="loadbar"><i id="loadFill"></i></div>
+  <div class="loadtip" id="loadTip">Chargement…</div>
+</div>
+
+<!-- Accueil -->
+<div id="home" class="overlay">
+  <div class="topbar">
+    <div class="lvlbox" id="hLvlBox" title="Niveau de compte">
+      <div class="shield" id="hLvl">1</div>
+      <div class="lvlinfo"><div class="pname" id="hName">Survivant</div><div class="xpbar"><i id="hXp"></i><span id="hXpT">0 / 100</span></div></div>
+    </div>
+    <div class="tb-right">
+      <div class="cur static" id="hBest"></div>
+      <button class="cur" id="hCoins" aria-label="Pièces"></button>
+      <button class="cur" id="hGems" aria-label="Gemmes"></button>
+      <button class="sqbtn" id="hProfile" aria-label="Compte en ligne"></button>
+      <button class="sqbtn" id="hGear" aria-label="Paramètres"></button>
+    </div>
+  </div>
+  <div class="home-left">
+    <h1 class="logo">DERNIER <span>SURVIVANT</span></h1>
+    <button class="mbtn play" id="bPlay"></button>
+    <button class="mbtn multi" id="bMulti"></button>
+    <button class="mbtn" id="bSettings"></button>
+    <button class="mbtn cred" id="bCredits"></button>
+    <div class="minirow">
+      <button class="btn small" id="bMaps"></button>
+      <button class="btn small" id="bShop"></button>
+      <button class="btn small" id="bMissions"></button>
+    </div>
+  </div>
+  <div class="home-right">
+    <div class="nametag"><span id="ntFlag"></span><span class="nm" id="ntName">Survivant</span><button id="ntEdit" aria-label="Modifier le pseudo"></button></div>
+    <div id="charzone">
+      <button class="arrow l" id="chPrev" aria-label="Survivant précédent"></button>
+      <button class="arrow r" id="chNext" aria-label="Survivant suivant"></button>
+      <div id="chLock"></div>
+    </div>
+    <div class="charcard">
+      <div class="dots" id="chDots"></div>
+      <div class="cname" id="chName"></div>
+      <div class="cdesc" id="chDesc"></div>
+      <div class="tags" id="chTags"></div>
+      <button class="btn primary" id="chAct"></button>
+    </div>
+  </div>
+  <div class="hint" id="homeHint"></div>
+</div>
+
+<!-- Panneaux (remplis par menus.js) -->
+<div id="pMaps" class="overlay"><div class="panel"></div></div>
+<div id="pMulti" class="overlay"><div class="panel wide"></div></div>
+<div id="pLobby" class="overlay"><div class="panel"></div></div>
+<div id="pSettings" class="overlay"><div class="panel narrow"></div></div>
+<div id="pCredits" class="overlay"><div class="panel narrow"></div></div>
+<div id="pMissions" class="overlay"><div class="panel narrow"></div></div>
+<div id="pShop" class="overlay"><div class="panel narrow"></div></div>
+<div id="pAccount" class="overlay"><div class="panel narrow"></div></div>
+<div id="pLevel" class="overlay"><div class="panel wide"></div></div>
+<div id="pPause" class="overlay"><div class="panel"></div></div>
+<div id="pRevive" class="overlay"><div class="panel narrow"></div></div>
+<div id="pOver" class="overlay"><div class="panel"></div></div>
+<div id="lvStrip"></div>
+<button class="sqbtn" id="pauseBtn" aria-label="Pause"></button>
+<div id="toasts" aria-live="polite"></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

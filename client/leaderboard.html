@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#16221a">
+<meta name="description" content="Classement mondial du mode classé de Dernier Survivant.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Classement · Dernier Survivant</title>
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">DERNIER <span>SURVIVANT</span></a>
+  <div class="links"><a href="/" class="hide-m">Accueil</a><a href="/leaderboard.html">Classement</a><a class="btn primary small" href="/play.html" data-ic="play">Jouer</a></div>
+</div></nav>
+<main class="wrap">
+  <div class="pagehead">
+    <h2 class="sec" style="font-family:var(--fh);font-weight:400;font-size:clamp(34px,5vw,52px);color:var(--yellow);-webkit-text-stroke:6px var(--ol);paint-order:stroke fill;text-shadow:0 5px 0 var(--ol)">CLASSEMENT MONDIAL</h2>
+    <p style="color:#c7d6bf;font-size:17px;margin-top:8px">Mode classé « Dernier Survivant ». Le MMR monte quand tu finis devant des joueurs mieux classés que toi.</p>
+    <div class="kpis" id="kpis"></div>
+    <div class="kpis" id="ranks"></div>
+  </div>
+  <div id="lb"><div class="empty">Chargement…</div></div>
+  <p style="margin:30px 0;color:#9fb09a"><a class="btn accent" href="/play.html?mode=online" data-ic="target">Jouer en classé</a></p>
+</main>
+<footer><div class="wrap"><span>Dernier Survivant · classement mis à jour à la fin de chaque partie classée</span><span><a href="/">Accueil</a></span></div></footer>
+<script type="module" src="/src/site/leaderboard.js"></script>
+</body>
+</html>
