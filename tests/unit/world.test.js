@@ -3,18 +3,7 @@ import assert from 'node:assert/strict';
 import { World } from '../../shared/world.js';
 import { SIM_DT, MAPS } from '../../shared/data.js';
 
-// Petit robot : fuit le zombie le plus proche en tournant, prend la première amélioration.
-export function botStep(w, p) {
-  let nx = 0, ny = 0;
-  for (const e of w.enemies) {
-    const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy;
-    if (d2 < 260 * 260) { const d = Math.sqrt(d2) || 1; nx += dx / d / d * 100; ny += dy / d / d * 100; }
-  }
-  const tx = -p.y * 0.002, ty = p.x * 0.002; // tourne autour de l'origine
-  w.setInput(p.id, { mx: nx + ty, my: ny + tx });
-  if (p.opts) w.choose(p.id, 0);
-  if (p.charge >= 100) w.ability(p.id, 'nova');
-}
+import { botStep } from '../helpers/bot.js';
 
 function run(mode, map, players, seconds, seed = 7) {
   const w = new World({ mode, map, seed, players });

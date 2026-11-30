@@ -376,7 +376,7 @@ class Room {
     switch (e.e) {
       case 'hit': return e.pid === pid || e.crit && Math.abs(e.x - focus.x) < VIEW_R && Math.abs(e.y - focus.y) < VIEW_R;
       case 'gem': case 'coin': case 'deny': case 'chosen': case 'combo': case 'multi': case 'lvl': case 'levelup': case 'evo': case 'heal': return e.pid === pid;
-      case 'horde': case 'boss': case 'banner': case 'over': case 'dead': case 'curse': case 'down': case 'up': return true;
+      case 'horde': case 'boss': case 'blood': case 'banner': case 'over': case 'dead': case 'curse': case 'down': case 'up': return true;
     }
     if (e.x !== undefined) return Math.abs(e.x - focus.x) < VIEW_R && Math.abs(e.y - focus.y) < VIEW_R;
     if (e.x0 !== undefined) return Math.abs(e.x0 - focus.x) < VIEW_R && Math.abs(e.y0 - focus.y) < VIEW_R;

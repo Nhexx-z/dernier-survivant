@@ -2,7 +2,7 @@
 // Aucun accès au DOM, au son ou au rendu : tout ce qui doit se voir ou s'entendre sort sous forme d'événements.
 import {
   TAU, ZT, ZT_BY_N, W, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, MAPS, MODES, ABIL_CD,
-  shipById, mapById, xpFor, hpMul, MAX_ENEMIES, nightAt,
+  shipById, mapById, xpFor, hpMul, MAX_ENEMIES, nightAt, BLOOD_T,
 } from './data.js';
 import { Rng } from './rng.js';
 import { PropField } from './obstacles.js';
@@ -56,7 +56,7 @@ export class World {
     let x = n * 46, y = 0;
     if (this.mode === 'versus') { const a = (d.slot ?? n) / Math.max(2, d.total || 8) * TAU; x = Math.cos(a) * 650; y = Math.sin(a) * 650; }
     else if (n > 0 && this.players[0]) { x = this.players[0].x + (n % 2 ? 46 : -46); y = this.players[0].y + (n > 1 ? 40 : 0); }
-    const maxHp = 100 + 20 * (perm.hp || 0) + sh.hp;
+    const maxHp = 100 + 20 * (perm.hp || 0) + (this.mode === 'versus' ? Math.round(sh.hp / 2) : sh.hp);
     const p = {
       id: d.id ?? n, name: String(d.name || 'Survivant').slice(0, 16), ship: sh.id, color: d.color || null,
       x, y, r: 14, hp: maxHp, maxHp, inv: 1.5, ghost: 0, spdMul: sh.spd, perm,
@@ -128,8 +128,10 @@ export class World {
   banner(text, pid) { this.emit({ e: 'banner', text, pid: pid ?? -1 }); }
 
   /* ---------- Ennemis ---------- */
+  // Temps « de difficulté » : en classé la menace monte 40 % plus vite pour des parties de ~10 min
+  dt2() { return this.mode === 'versus' ? this.t * 1.4 : this.t; }
   spawnEnemy(type, x, y, near) {
-    const T = ZT[type], t = this.t, rng = this.rng;
+    const T = ZT[type], t = this.dt2(), rng = this.rng;
     if (x === undefined) {
       const tgt = near || this.randomActive();
       if (!tgt) return null;
@@ -138,16 +140,16 @@ export class World {
     }
     if (this.arena) { const d = Math.hypot(x, y), lim = this.arena - 30; if (d > lim) { x *= lim / d; y *= lim / d; } }
     const M = this.map.mod;
-    const elite = !T.boss && t > 60 && rng.next() < M.elite;
+    const elite = !T.boss && t > 60 && rng.next() < M.elite * (1 + t / 400);
     const sz = rng.range(T.smin, T.smax);
     const nP = Math.max(1, this.players.length);
     let hp = T.hp * hpMul(t) * M.hp * sz * sz * (elite ? 5 : 1) * (this.mode === 'coop' ? 1 + 0.45 * (nP - 1) : 1);
-    if (this.mode === 'versus' && t > 300) hp *= 1 + (t - 300) / 120;
     if (T.boss) hp *= 1 + 0.6 * this.bossKills;
-    const spd = T.spd * M.spd * (1 + Math.min(t / 600, 1) * 0.35) * Math.pow(1 / sz, 0.6) * (elite ? 0.9 : 1);
+    const blood = t > BLOOD_T ? Math.min(1.6, 1 + (t - BLOOD_T) / 500) : 1;
+    const spd = T.spd * M.spd * (1 + Math.min(t / 600, 1) * 0.35) * blood * Math.pow(1 / sz, 0.6) * (elite ? 0.9 : 1);
     const e = {
       id: (this.nextId = (this.nextId % 65535) + 1), type, tn: T.n, x, y, r: T.r * sz * (elite ? 1.3 : 1), sz, hp, maxHp: hp, spd,
-      dmg: T.dmg * (1 + t / 400) * sz * (elite ? 1.4 : 1),
+      dmg: T.dmg * (1 + t / 400 + (t > 600 ? (t - 600) / 300 : 0)) * sz * (elite ? 1.4 : 1),
       xp: Math.max(1, Math.round(T.xp * sz * sz)) * (elite ? 6 : 1), elite, cursed: false,
       flash: 0, kx: 0, ky: 0, orbT: -9, fireT: -9, burn: 0, burnT: 0, burnDps: 0, lastHit: -1,
       shooter: !!T.shooter, shoot: rng.range(1.5, 3), boss: !!T.boss, ang: 0, walk: rng.next() * 4, dead: false,
@@ -228,7 +230,7 @@ export class World {
         this.emit({ e: 'combo', pid: p.id, n: ms });
       }
       const cg = 1 + 0.15 * (p.up.focus || 0);
-      p.charge = Math.min(100, p.charge + (e.boss ? 40 : (e.elite ? 6 : 1.2) / (1 + this.t / 300)) * cg);
+      p.charge = Math.min(100, p.charge + (e.boss ? 40 : (e.elite ? 6 : 1.2) / (1 + this.t / 150)) * cg);
       if (this.mode === 'versus' && !e.cursed) {
         p.curse += e.boss ? 25 : e.elite ? 6 : 1;
         if (p.curse >= 70) { p.curse = 0; this.sendCurse(p); }
@@ -346,8 +348,8 @@ export class World {
     } else if (ab === 'nova') {
       if (p.charge < 100) return this.deny(p);
       p.charge = 0; p.novaCount++;
-      const R = this.spawnR * 1.25;
-      this.bigBlast(R, (120 + 30 * p.lvl) * st.dmg, 600, p.x, p.y, p);
+      const R = this.spawnR * 1.1;
+      this.bigBlast(R, (120 + 22 * p.lvl) * st.dmg, 600, p.x, p.y, p);
       this.emit({ e: 'mega', x: p.x, y: p.y, r: R, col: '#ffffff', pid: p.id });
     } else if (ab === 'over') {
       if (p.abOver > 0) return this.deny(p);
@@ -665,19 +667,24 @@ export class World {
       const rate = Math.min(16, (1.0 + this.t * 0.022) * M.spawn * (1 + 0.3 * Math.max(0, na - 1)));
       this.spawnAcc += rate * dt;
     }
-    while (this.spawnAcc >= 1) { this.spawnAcc -= 1; if (this.enemies.length < this.maxEnemies) this.spawnEnemy(this.pickType()); }
+    // En classé, chaque survivant a sa propre pression : la limite grandit avec le nombre de joueurs en vie
+    const cap = this.mode === 'versus' ? Math.min(720, 110 * Math.max(1, na)) : this.maxEnemies;
+    while (this.spawnAcc >= 1) { this.spawnAcc -= 1; if (this.enemies.length < cap) this.spawnEnemy(this.pickType()); }
     if (this.t >= this.nextSwarm) {
-      this.nextSwarm += 60;
+      // Encerclement : un anneau complet de zombies (plus fréquent et plus épais pendant la nuit sanglante)
+      const blood = this.dt2() > BLOOD_T;
+      this.nextSwarm += blood ? 25 : 60;
       for (const p of this.players) {
         if (p.down || p.out) continue;
-        const n = Math.round((20 + Math.floor(this.t / 30)) / (this.mode === 'versus' ? 1.5 : Math.max(1, na * 0.7))), R = this.spawnR * 0.85;
-        for (let i = 0; i < n && this.enemies.length < this.maxEnemies + 60; i++) {
+        const n = Math.round((20 + Math.floor(this.t / 30) + (blood ? 30 : 0)) / (this.mode === 'versus' ? 1.5 : Math.max(1, na * 0.7))), R = this.spawnR * (blood ? 0.7 : 0.85);
+        for (let i = 0; i < n && this.enemies.length < this.maxEnemies + 90; i++) {
           const a = i / n * TAU;
-          this.spawnEnemy(this.t > 120 ? 'crawler' : 'walker', p.x + Math.cos(a) * R, p.y + Math.sin(a) * R);
+          this.spawnEnemy(blood && i % 4 === 0 ? 'brute' : this.t > 120 ? 'crawler' : 'walker', p.x + Math.cos(a) * R, p.y + Math.sin(a) * R);
         }
       }
       this.emit({ e: 'horde' });
     }
+    if (!this.bloodShown && this.dt2() >= BLOOD_T) { this.bloodShown = true; this.emit({ e: 'blood' }); }
     if (this.t >= this.nextBoss) {
       this.nextBoss += 150;
       if (this.spawnEnemy('boss')) this.emit({ e: 'boss' });

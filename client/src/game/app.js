@@ -355,6 +355,7 @@ export class App {
       case 'combo': if (mine) { A.play('combo'); this.showBanner('COMBO ×' + e.n, 'flame', '#ffcb3d', 1.5, '+25 % d\'expérience'); } break;
       case 'multi': if (mine) A.play('combo'); break;
       case 'evo': if (mine) { A.play('evo'); this.showBanner('ÉVOLUTION !', 'sparkles', '#ff8a3d', 2.4); } break;
+      case 'blood': A.play('boss'); this.showBanner('NUIT SANGLANTE', 'moon', '#ff4f5e', 3, 'Les zombies se renforcent chaque minute'); break;
       case 'horde': A.play('horde'); this.showBanner('LA HORDE ARRIVE', 'triangle-alert', '#ffcb3d', 2); break;
       case 'boss': A.play('boss'); this.showBanner('UN MASTODONTE APPROCHE', 'boss', '#ff6b6b', 2.8); this.input.vibrate([80, 60, 80], this.save.settings.vib); break;
       case 'banner': this.showBanner(e.text, 'trophy', '#ffcb3d', 2.2); break;

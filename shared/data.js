@@ -143,7 +143,13 @@ export const MODES = {
 
 /* ---------- Divers ---------- */
 export const xpFor = l => Math.floor(3 + 3 * l + Math.pow(l, 1.6));
-export function hpMul(t) { return 1 + t / 60 * 0.3 + (t > 600 ? (t - 600) / 60 * 0.45 : 0); }
+// PV des zombies : progression douce les 5 premières minutes, puis de plus en plus forte
+export function hpMul(t) {
+  const base = 1 + t / 60 * 0.3 + (t > 300 ? Math.pow((t - 300) / 60, 1.7) * 0.4 : 0);
+  // Nuit sanglante (à partir de 7 min) : +45 % de PV par minute, cumulés — toute partie finit par se terminer
+  return t > BLOOD_T ? base * Math.pow(1.45, (t - BLOOD_T) / 60) : base;
+}
+export const BLOOD_T = 420;
 export const MAX_ENEMIES = { local: 380, online: 260 };
 export const REVIVE_COST = 150, REVIVE_GEMS = 3;
 export const axpFor = l => 100 + 60 * (l - 1);
