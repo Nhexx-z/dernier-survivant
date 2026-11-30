@@ -10,6 +10,13 @@ import { rankOf } from '../../../shared/rating.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 import { SERVER, STATIC_ONLY } from '../net/config.js';
+// Thème : réglage enregistré par le jeu, sinon celui du système
+(() => {
+  let t = 'auto';
+  try { t = (JSON.parse(localStorage.getItem('dernier-survivant-save-v2')) || {}).settings?.theme || 'auto'; } catch (e) { /* rien */ }
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+})();
 export { STATIC_ONLY };
 // Icônes déclarées en HTML : data-ic="nom"
 export function hydrateIcons(root = document) {

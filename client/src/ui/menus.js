@@ -25,6 +25,7 @@ export class Menus {
     $('hCoins').innerHTML = `<span class="coin-c">${icon('coin')}</span><span id="mCoins">0</span><i class="plus">${icon('plus')}</i>`;
     $('hGems').innerHTML = `<span class="gem-c">${icon('gem')}</span><span id="mGems">0</span><i class="plus">${icon('plus')}</i>`;
     $('hProfile').innerHTML = icon('user'); $('hGear').innerHTML = icon('settings');
+    $('hTheme').onclick = () => { const st = this.save.settings; st.theme = this.app.themeDark ? 'light' : 'dark'; persist(this.save); this.app.applyTheme(); this.app.audio.play('click'); };
     const chev = `<span class="chev">${icon('chevron-right')}</span>`;
     $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span><span class="keyhint">Entrée</span>`;
     $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR<small>En ligne · classé · même écran</small></span>${chev}`;
@@ -353,6 +354,7 @@ export class Menus {
     else if (T === 'gfx') body = `
       <div class="srow"><span>${icon('monitor')} Qualité</span><div class="seg" id="setQ">${[['auto', 'Auto'], ['low', 'Basse'], ['medium', 'Moyenne'], ['high', 'Haute'], ['ultra', 'Ultra']].map(([v, l]) => `<button data-v="${v}" class="${st.quality === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <p class="muted" style="font-size:13px;margin:6px 4px">Qualité actuelle : <b>${a.core.q.label}</b>. « Auto » baisse la qualité si le jeu passe sous 50 images par seconde.</p>
+      <div class="srow"><span>${icon('moon')} Thème de l'interface</span><div class="seg" id="setTheme">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-v="${v}" class="${(st.theme || 'auto') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="srow"><span>${icon('expand')} Taille de l'interface</span><span style="display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end"><input type="range" id="setUi" min="75" max="150" step="5" value="${Math.round(st.uiScale * 100)}"><span class="vv">${Math.round(st.uiScale * 100)} %</span></span></div>
       ${tog('fps', 'Afficher les FPS', 'gauge')}
       <div class="srow kbd-only"><span>${icon('maximize')} Plein écran</span><button class="btn small" id="setFs">${document.fullscreenElement ? 'Quitter' : 'Activer'}</button></div>`;
@@ -376,6 +378,7 @@ export class Menus {
     for (const b of P.querySelectorAll('.flagb')) b.onclick = () => { s.flag = b.dataset.f; save(); a.audio.play('click'); this.renderSettings(); this.refreshHome(); a.net.updateProfile(); };
     for (const b of P.querySelectorAll('#setAim button')) b.onclick = () => { st.aim = b.dataset.v; save(); this.renderSettings(); };
     for (const b of P.querySelectorAll('#setQ button')) b.onclick = () => { st.quality = b.dataset.v; save(); a.applyQuality(); this.renderSettings(); };
+    for (const b of P.querySelectorAll('#setTheme button')) b.onclick = () => { st.theme = b.dataset.v; save(); a.applyTheme(); a.audio.play('click'); this.renderSettings(); };
     for (const t of P.querySelectorAll('.tog')) t.onclick = () => {
       const k = t.dataset.k;
       if (k === 'muted') st.muted = !st.muted; else st[k] = !st[k];
@@ -410,14 +413,13 @@ export class Menus {
   /* ---------- Crédits ---------- */
   renderCredits() {
     const s = this.save, P = this.panel('pCredits');
+    const goats = [['Maxime', '#4aa8ff'], ['Marquis', '#ff4f5e'], ['Hugo', '#6fd34a'], ['Gaston', '#ffcb3d']];
     P.innerHTML = this.head('CRÉDITS', 'star') + `
-      <div class="list">
-        ${[['flag', 'Idée et direction', 'Toi !'], ['monitor', 'Code, 3D, sons et musique', 'Créé avec Claude (IA d\'Anthropic)'], ['mountain', 'Moteur 3D', 'Three.js · licence MIT'], ['sparkles', 'Icônes', 'Lucide · licence ISC + icônes maison'],
-          ['pencil', 'Polices', 'Lilita One et Inter · licence OFL'], ['volume-2', 'Sons', 'Synthétisés en direct (Web Audio)'], ['zombie', 'Zombies', 'Aucun n\'a été blessé… enfin presque']]
-          .map(([ic, t, d]) => `<div class="row"><span class="ri">${icon(ic)}</span><div class="rb"><div class="rt">${t}</div><div class="rd">${d}</div></div></div>`).join('')}
-      </div>
+      <div class="goats-title">${icon('crown')}<span>LES 4 GOATS</span>${icon('crown')}</div>
+      <div class="goats">${goats.map(([n, c], i) => `<div class="goat" style="--gc:${c};animation-delay:${i * 0.09}s"><div class="gav">${n[0]}</div><b>${n}</b><span class="gtag">${icon('crown')} GOAT</span></div>`).join('')}</div>
       <div class="stitle">${icon('chart-column')} Tes statistiques solo</div>
-      <div class="stats">${this.stat('gamepad-2', s.runs, 'Parties')}${this.stat('clock', fmtTime(s.best), 'Record')}${this.stat('zombie', fmtNum(s.bestKills), 'Zombies (record)')}${this.stat('flame', s.bestCombo, 'Meilleur combo')}${this.stat('star', s.bestLvl, 'Niveau max')}${this.stat('shield', s.alvl, 'Niveau de compte')}</div>`;
+      <div class="stats">${this.stat('gamepad-2', s.runs, 'Parties')}${this.stat('clock', fmtTime(s.best), 'Record')}${this.stat('zombie', fmtNum(s.bestKills), 'Zombies (record)')}${this.stat('flame', s.bestCombo, 'Meilleur combo')}${this.stat('star', s.bestLvl, 'Niveau max')}${this.stat('shield', s.alvl, 'Niveau de compte')}</div>
+      <p class="legal">Moteur 3D Three.js (MIT) · icônes Lucide (ISC) · polices Lilita One et Inter (OFL)</p>`;
     this.wireClose('pCredits');
   }
 
@@ -427,7 +429,7 @@ export class Menus {
     return s.missions.map(m => {
       const target = mTarget(m.k, m.tier), pct = live && p ? Math.round(Math.min(1, mValue(m.k, w, p) / target) * 100) : 0;
       const extra = m.lock ? `<div class="new">${icon('sparkles')} Nouvelle · dès la prochaine partie</div>` : live ? `<div class="pbar"><i style="width:${pct}%"></i></div>` : '';
-      return `<div class="row"><span class="ri">${icon('target')}</span><div class="rb"><div class="rd" style="color:var(--ol);font-size:14px">${MISSION_T[m.k].txt(target)}</div>${extra}</div><div class="rw"><span style="color:#c98a00">+${mReward(m.tier)} ${icon('coin')}</span><span style="color:#8a4fff;font-size:13px">+1 ${icon('gem')}</span></div></div>`;
+      return `<div class="row"><span class="ri">${icon('target')}</span><div class="rb"><div class="rd" style="color:var(--txt);font-size:14px">${MISSION_T[m.k].txt(target)}</div>${extra}</div><div class="rw"><span style="color:#c98a00">+${mReward(m.tier)} ${icon('coin')}</span><span style="color:#8a4fff;font-size:13px">+1 ${icon('gem')}</span></div></div>`;
     }).join('');
   }
   renderMissions() {
@@ -446,7 +448,7 @@ export class Menus {
     P.innerHTML = this.head('BOUTIQUE', 'store') + `<p class="sub">Bonus permanents pour le solo et la coop. <b style="color:#c98a00">${icon('coin')} ${s.coins}</b> · <b style="color:#8a4fff">${icon('gem')} ${s.gems}</b></p><div class="list" id="shopList" style="margin-top:12px"></div>`;
     const list = $('shopList');
     const ex = document.createElement('div');
-    ex.className = 'row'; ex.id = 'gemRow'; ex.style.background = '#f3ecff';
+    ex.className = 'row gemrow'; ex.id = 'gemRow';
     ex.innerHTML = `<span class="ri">${icon('gem')}</span><div class="rb"><div class="rt">Échange de gemmes</div><div class="rd">3 gemmes contre 500 pièces · pour débloquer Rex, Lina ou revivre</div></div>`;
     const gb = document.createElement('button'); gb.className = 'btn small accent buy'; gb.innerHTML = '500 ' + icon('coin'); gb.disabled = s.coins < 500;
     gb.onclick = () => { if (s.coins < 500) return; s.coins -= 500; s.gems += 3; persist(s); this.app.audio.play('chest'); this.toast('+3 gemmes !', 'gem', 'gem'); this.renderShop(); this.refreshHome(); };

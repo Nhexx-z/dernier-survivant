@@ -16,6 +16,7 @@ import { ensureMissions, checkMissions, checkDaily, fmtTime } from './progress.j
 import { SHIPS, ZT, mapById, nightAt, PLAYER_COLORS, shipById } from '../../../shared/data.js';
 import { CAM_EL } from '../render/core.js';
 import { NetClient } from '../net/client.js';
+import { icon } from '../ui/icons.js';
 
 const TIPS = [
   'Ton survivant tire tout seul : concentre-toi sur tes déplacements.',
@@ -72,6 +73,8 @@ export class App {
       if (mobile) this.input.setTouch(true);
       this.net = new NetClient(this);
       this.menus = new Menus(this);
+      this.applyTheme();
+      try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme()); } catch (e) { /* ancien navigateur */ }
       this.applyQuality();
       this.resize();
       window.addEventListener('resize', () => this.resize());
@@ -124,6 +127,17 @@ export class App {
     const K = this.save.settings.keys, co = this.coop;
     const l = a => keyLabel(K[a][0]) + (co ? ' · ' + keyLabel(K['p2' + a][0]) : '');
     return { dash: l('dash'), nova: l('nova'), over: l('over'), hole: l('hole') };
+  }
+  // Thème clair / sombre des interfaces (« auto » suit le réglage du système)
+  applyTheme() {
+    const t = this.save.settings.theme || 'auto';
+    let dark = t === 'dark';
+    if (t === 'auto') { try { dark = matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { dark = false; } }
+    this.themeDark = dark;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (this.hud) this.hud.dark = dark;
+    const b = document.getElementById('hTheme');
+    if (b) { b.innerHTML = icon(dark ? 'sun' : 'moon'); b.title = dark ? 'Passer en mode clair' : 'Passer en mode sombre'; }
   }
   applyQuality() {
     const q = this.save.settings.quality;

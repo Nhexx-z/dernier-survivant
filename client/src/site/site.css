@@ -68,3 +68,11 @@ footer .wrap { display: flex; gap: 20px; flex-wrap: wrap; justify-content: space
   .nav .links a.hide-m { display: none; }
   .lbtable .hide-m { display: none; }
 }
+
+/* Mode sombre (suit le réglage du jeu, sinon celui du système) */
+[data-theme="dark"] .fcard, [data-theme="dark"] .lbtable td, [data-theme="dark"] .lbmini td { background: #2e3450; color: #eef0f8; }
+[data-theme="dark"] .fcard p { color: #c9cde0; }
+[data-theme="dark"] .lbtable tr.top1 td { background: #4a4020; } [data-theme="dark"] .lbtable tr.top2 td { background: #3a4055; } [data-theme="dark"] .lbtable tr.top3 td { background: #4a3424; }
+[data-theme="dark"] body { background: #10141f; }
+[data-theme="dark"] .nav { background: rgba(16, 20, 31, .9); }
+[data-theme="dark"] section.block[style] { background: #141a28 !important; }

@@ -11,7 +11,7 @@ export const DEFAULT_KEYS = {
 };
 const defSettings = () => ({
   master: 0.8, sfx: 0.9, music: 0.5, muted: false, vib: true, dmgNums: true, shake: true, quality: 'auto',
-  aim: 'auto', uiScale: 1, fps: false, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), tutorial: true,
+  aim: 'auto', uiScale: 1, fps: false, theme: 'auto', keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), tutorial: true,
 });
 const defSave = () => ({
   v: 2, coins: 0, gems: 0, best: 0, bestKills: 0, bestLvl: 0, bestCombo: 0, runs: 0, perm: {},
@@ -56,6 +56,7 @@ export function loadSave() {
   for (const k of ['vib', 'dmgNums', 'shake', 'fps']) if (typeof st[k] === 'boolean') d[k] = st[k];
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(st.quality)) d.quality = st.quality;
   if (['auto', 'mouse'].includes(st.aim)) d.aim = st.aim;
+  if (['auto', 'light', 'dark'].includes(st.theme)) d.theme = st.theme;
   if (+st.uiScale >= 0.75 && +st.uiScale <= 1.5) d.uiScale = +st.uiScale;
   if (st.keys && typeof st.keys === 'object') for (const k in DEFAULT_KEYS) if (Array.isArray(st.keys[k])) d.keys[k] = st.keys[k].filter(c => typeof c === 'string' && c.length < 24).slice(0, 2);
   return s;

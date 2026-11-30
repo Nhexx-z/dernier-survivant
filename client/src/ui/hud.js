@@ -13,7 +13,11 @@ export class Hud {
     this.W = 1; this.H = 1; this.DPR = 1; this.S = 1; this.safe = { t: 0, r: 0, b: 0, l: 0 };
     this.abilRects = []; this.PJ = { x: 0, y: 0, ok: true };
     this.fps = { t: 0, n: 0, v: 0 };
+    this.dark = false;
   }
+  // Couleurs des pastilles et cases selon le thème clair / sombre
+  get paper() { return this.dark ? '#2a2f46' : CREAM; }
+  get ink() { return this.dark ? '#eef0f8' : OL; }
   resize(W, H, safe, uiScale, touch) {
     this.DPR = Math.min(window.devicePixelRatio || 1, 2);
     this.W = W; this.H = H; this.safe = safe;
@@ -48,9 +52,9 @@ export class Hud {
     const tw = c.measureText(txt).width, w = tw + h * 1.35 + 6;
     const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
     c.fillStyle = 'rgba(31,34,51,0.85)'; this.rr(x0, y + 2.5, w, h, h / 2); c.fill();
-    c.fillStyle = CREAM; c.strokeStyle = OL; c.lineWidth = 2.5; this.rr(x0, y, w, h, h / 2); c.fill(); c.stroke();
-    if (ic) this.icon(ic, x0 + h * 0.28, y + h * 0.2, h * 0.6, col || OL);
-    this.text(txt, x0 + (ic ? h * 1.02 : h * 0.4) + 2, y + h / 2 + 1, Math.round(h * 0.5), OL, 'left');
+    c.fillStyle = this.paper; c.strokeStyle = OL; c.lineWidth = 2.5; this.rr(x0, y, w, h, h / 2); c.fill(); c.stroke();
+    if (ic) this.icon(ic, x0 + h * 0.28, y + h * 0.2, h * 0.6, col || this.ink);
+    this.text(txt, x0 + (ic ? h * 1.02 : h * 0.4) + 2, y + h / 2 + 1, Math.round(h * 0.5), this.ink, 'left');
     return w;
   }
   shield(x, y, w, h, lvl, pulse) {
@@ -71,9 +75,9 @@ export class Hud {
     const c = this.ctx;
     c.fillStyle = 'rgba(31,34,51,0.85)'; this.rr(x, y + 2.5, s, s, 9); c.fill();
     if (!u) { c.fillStyle = 'rgba(255,246,227,0.28)'; c.strokeStyle = 'rgba(31,34,51,0.6)'; c.lineWidth = 2; this.rr(x, y, s, s, 9); c.fill(); c.stroke(); return; }
-    if (evo) { const g = c.createLinearGradient(0, y, 0, y + s); g.addColorStop(0, '#fff1a8'); g.addColorStop(1, '#ffb300'); c.fillStyle = g; } else c.fillStyle = CREAM;
+    if (evo) { const g = c.createLinearGradient(0, y, 0, y + s); g.addColorStop(0, '#fff1a8'); g.addColorStop(1, '#ffb300'); c.fillStyle = g; } else c.fillStyle = this.paper;
     c.strokeStyle = OL; c.lineWidth = 2.5; this.rr(x, y, s, s, 9); c.fill(); c.stroke();
-    this.icon(u.icon, x + s * 0.18, y + s * 0.16, s * 0.64, OL, 2.1);
+    this.icon(u.icon, x + s * 0.18, y + s * 0.16, s * 0.64, evo ? OL : this.ink, 2.1);
     const lab = evo ? 'ÉVO' : lvl >= u.max ? 'MAX' : String(lvl);
     c.font = '10px ' + FONT;
     const bw = Math.max(15, c.measureText(lab).width + 8);
