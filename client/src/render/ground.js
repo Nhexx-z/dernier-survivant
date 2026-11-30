@@ -288,7 +288,7 @@ export class Grass {
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying vec3 vTint;')
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vTint * (0.72 + 0.38 * vH), opacity );')
-        .replace(/gl_FrontFacing \? 1\.0 : - 1\.0/g, '1.0');
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 geometryNormal = normal;');
     };
     this.mesh = new THREE.Mesh(ig, mat);
     this.mesh.frustumCulled = false;

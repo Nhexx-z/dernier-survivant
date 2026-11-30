@@ -1,0 +1,43 @@
+// Génère les captures d'écran du site (client/public/img) à partir du vrai jeu.
+// Usage : node scripts/screenshots.mjs [url]   (le serveur doit tourner)
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const URL = process.argv[2] || 'http://localhost:8080';
+const OUT = new globalThis.URL('../client/public/img/', import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+await ctx.addInitScript(() => { try { localStorage.setItem('dernier-survivant-save-v2', JSON.stringify({ name: 'Survivant', tutorialDone: true, runs: 3, coins: 1240, gems: 12, alvl: 6, axp: 120, ships: ['nova', 'lina', 'rex'], ship: 'lina', settings: { quality: 'high' } })); } catch (e) { /* rien */ } });
+const pg = await ctx.newPage();
+await pg.goto(URL + '/play.html');
+await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', null, { timeout: 60000 });
+await pg.waitForTimeout(2500);
+await pg.screenshot({ path: OUT + 'shot-menu.jpg', type: 'jpeg', quality: 82 });
+// Partie : horde en prairie
+await pg.evaluate(() => { const a = window.__app; a.save.map = 'prairie'; a.startLocal(false); });
+await pg.waitForTimeout(500);
+await pg.evaluate(() => {
+  const a = window.__app, w = a.session.world, p = w.players[0];
+  w.t = 140; p.up = { flame: 4, shotgun: 3, orbit: 3, rocket: 2 }; p.lvl = 9; p.xpNext = 1e9; p.inv = 99; p.kills = 312; p.combo = 48;
+  for (let i = 0; i < 70; i++) { const ang = i / 70 * 6.28 * 3, d = 170 + (i % 7) * 45; w.spawnEnemy(['walker', 'crawler', 'brute', 'walker', 'spitter', 'giant'][i % 6], p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d * 0.8); }
+});
+for (let i = 0; i < 12; i++) { await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.session.world.step(1 / 30); }); await pg.waitForTimeout(80); }
+await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.banner = null; a.hint = null; a.setState('play', null); });
+await pg.waitForTimeout(900);
+await pg.screenshot({ path: OUT + 'shot-play.jpg', type: 'jpeg', quality: 82 });
+// Nuit au cimetière
+await pg.evaluate(() => { const a = window.__app; a.endSession(); a.save.map = 'cimetiere'; a.startLocal(false); });
+await pg.waitForTimeout(500);
+await pg.evaluate(() => {
+  const a = window.__app, w = a.session.world, p = w.players[0];
+  w.t = 200; p.up = { blaster: 5, bolt: 3, nova: 2 }; p.xpNext = 1e9; p.inv = 99;
+  for (let i = 0; i < 45; i++) { const ang = i / 45 * 6.28 * 2, d = 200 + (i % 5) * 60; w.spawnEnemy(['walker', 'brute', 'crawler', 'giant'][i % 4], p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d * 0.8); }
+  w.spawnEnemy('boss', p.x + 260, p.y - 120);
+});
+for (let i = 0; i < 10; i++) { await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.session.world.step(1 / 30); }); await pg.waitForTimeout(80); }
+await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.banner = null; a.setState('play', null); });
+await pg.waitForTimeout(900);
+await pg.screenshot({ path: OUT + 'shot-night.jpg', type: 'jpeg', quality: 82 });
+await browser.close();
+console.log('captures écrites dans', OUT);

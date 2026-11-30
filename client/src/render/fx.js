@@ -150,7 +150,7 @@ export class Fx {
   }
   pop(x, y, txt, col, size) { this.pops.push({ txt, x, y, h: 85, life: 1.4, max: 1.4, col, size }); }
   ring(x, y, r, col, w) { this.ringFx.push({ x, y, r, life: 0.45, max: 0.45, col, w: w || 12 }); }
-  boom(x, y, r) { if (this.booms.length < 14) this.booms.push({ x, y, r, life: 0.5, max: 0.5 }); }
+  boom(x, y, r) { if (this.booms.length < 14) this.booms.push({ x, y, r, life: 0.4, max: 0.4 }); }
 
   /* ---------- Événements de la simulation ---------- */
   onEvent(e, view) {
@@ -386,7 +386,7 @@ export class Fx {
       if (!b) { B.g.visible = false; return; }
       const k = clamp(b.life / b.max, 0, 1), e = 1 - k, rad = b.r * (0.3 + 0.7 * (1 - (1 - e) * (1 - e)));
       B.g.visible = true; B.g.position.set(b.x, rad * 0.2, b.y); B.g.scale.set(rad, rad * 0.7, rad);
-      B.o.material.opacity = Math.min(1, k * 1.4) * 0.85; B.inn.material.opacity = k;
+      B.o.material.opacity = Math.min(1, k * 1.4) * 0.6; B.inn.material.opacity = k * 0.75;
     });
     this.core.booms.forEach((l, i) => {
       const b = this.booms[i];

@@ -34,7 +34,7 @@ const FinalShader = {
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       c = aces(c);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = clamp(mix(vec3(l), c, 1.12), 0.0, 1.0);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = clamp(mix(vec3(l), c, 1.14), 0.0, 1.0); c = clamp((c - 0.5) * 1.07 + 0.5, 0.0, 1.0);
       c = toSRGB(c);
       vec2 d = vUv - 0.5; float v = smoothstep(0.85, 0.2, length(d * vec2(1.15, 1.0)));
       c *= mix(1.0 - uVignette, 1.0, v);
@@ -129,7 +129,7 @@ export class Core {
       const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: q.aa ? 4 : 0 });
       this.composer = new EffectComposer(r, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.55, 0.6, 0.92);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.45, 0.5, 1.25);
       this.composer.addPass(this.bloom);
       this.final = new ShaderPass(FinalShader);
       this.composer.addPass(this.final);
@@ -164,6 +164,7 @@ export class Core {
       mz = Math.max(mz, Math.abs(cam.position.z + V.z * t));
     }
     this.viewHX = mx; this.viewHZ = mz;
+    this.scene.fog.near = this.camDist * 1.15; this.scene.fog.far = this.camDist * 3.2;
   }
   // Ambiance : couleurs du ciel, des lumières et du brouillard selon le lieu et la nuit
   setAtmosphere(mapId, night, ts) {
@@ -175,9 +176,10 @@ export class Core {
     U.uTime.value = ts;
     this.fogColor.copy(U.uHor.value);
     this.hemi.color.setHex(E.hs); this.hemi.groundColor.setHex(E.hg);
-    this.hemi.intensity = Math.max(0.06, 0.78 * (1 - night * 1.1));
+    this.hemi.intensity = 0.62 * (1 - night) + 0.3 * night;
+    if (night > 0) this.hemi.color.lerp(MOON, night * 0.6);
     this.sun.color.setHex(E.sun).lerp(MOON, night);
-    this.sun.intensity = Math.max(0.1, 1.45 * (1 - night * 1.1));
+    this.sun.intensity = 1.75 * (1 - night) + 0.5 * night;
     const cx = this.camT.x, cz = this.camT.z;
     this.sun.position.set(cx - 420, 950, cz + 520);
     this.sun.target.position.set(cx, 0, cz);

@@ -47,7 +47,7 @@ function buildGeometry() {
   add(sph(1.3, 10, 8), HEAD, EYE, head, 2.5, 36.6, 9.4);
   add(sph(0.7, 6, 4), HEAD, DARK, head, -2.5, 36.2, 10.7);
   add(sph(0.55, 6, 4), HEAD, DARK, head, 2.5, 36.6, 10.6);
-  for (const [x, z, s] of [[-2.5, 0, 1.6], [1.8, -1.6, 1.4], [3.4, 2, 1.1], [-3.8, 3.2, 1.2], [0.4, 3.8, 1.3]]) add(sph(s, 8, 6), HEAD, HAIR, head, x, 41, 3 + z);
+  for (const [x, z, s] of [[-2, -1.4, 2.2], [2.2, -2, 1.9], [0, -3.6, 2.1]]) add(sph(s, 8, 6), HEAD, HAIR, head, x, 40.2, 3 + z, 0, 0, 0, 1, 0.55, 1);
   add(new THREE.BoxGeometry(0.6, 4.5, 0.6), HEAD, WOUND, head, 3.8, 38.5, 8.4, 0, 0, 0.6);
   // Mâchoire qui s'ouvre (avec dents)
   const jaw = [0, 32.2, 6.5];
@@ -147,7 +147,7 @@ export class Zombies {
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = animP(normal, 1.0);')
         .replace('#include <begin_vertex>', `vec3 transformed = animP(position, 0.0);
           float sl = aSlot;
-          vec3 hair = mix(vec3(0.18,0.13,0.09), vec3(0.32,0.3,0.22), fract(iMisc.w * 7.0));
+          vec3 hair = mix(vec3(0.08,0.06,0.05), vec3(0.2,0.18,0.12), fract(iMisc.w * 7.0));
           vTint = sl < 0.5 ? iSkin : sl < 1.5 ? iShirt : sl < 2.5 ? iPants : sl < 3.5 ? vec3(0.95,0.95,0.85) : sl < 4.5 ? hair : sl < 5.5 ? vec3(0.13,0.12,0.12) : sl < 6.5 ? vec3(0.92,0.9,0.76) : vec3(0.55,0.1,0.08);
           vec3 eye = iMisc.z < 0.5 ? vec3(0.9,0.95,0.6) : iMisc.z < 1.5 ? vec3(1.0,0.9,0.1) : iMisc.z < 2.5 ? vec3(1.0,0.12,0.08) : vec3(0.75,0.3,1.0);
           vEmis = (sl > 2.5 && sl < 3.5) ? eye * 1.6 : vec3(0.0);
@@ -205,7 +205,7 @@ export class Zombies {
       this.C.copy(c.shirt).multiplyScalar(0.8 + ((v * 7) % 1) * 0.35);
       A.iShirt.setXYZ(n, this.C.r, this.C.g, this.C.b);
       A.iPants.setXYZ(n, c.pants.r, c.pants.g, c.pants.b);
-      A.iAnim.setXYZW(n, e.walk || 0, e.flash > 0 ? 0.85 : 0, e.burn > 0 ? 1 : 0, death);
+      A.iAnim.setXYZW(n, e.walk || 0, e.flash > 0 ? 0.55 : 0, e.burn > 0 ? 1 : 0, death);
       A.iMisc.setXYZW(n, T.fat ? 1.35 : 1, e.type === 'crawler' ? 0.55 : e.type === 'giant' ? 0.12 : 0, e.boss ? 2 : e.cursed ? 3 : e.elite ? 1 : 0, v);
       n++;
     };
