@@ -86,10 +86,10 @@ def surv_run(J, s, stride=0.75):
 
     def f(arm, t):
         bob = math.cos(t * TAU * 2)
-        R.set_hips(arm, (0, 0, -0.025 * s + 0.025 * s * bob), rx=-8, rz=10 * math.sin(t * TAU), ry=4 * math.cos(t * TAU))
+        R.set_hips(arm, (0, 0, -0.025 * s + 0.022 * s * bob), rx=-7, rz=6 * math.sin(t * TAU), ry=2.5 * math.cos(t * TAU))
         leg('L', 1, t, arm)
         leg('R', -1, t + 0.5, arm)
-        spine_pose(arm, lean=6, twist=-8 * math.sin(t * TAU), head=(-3, 0, 0))
+        spine_pose(arm, lean=6, twist=-5 * math.sin(t * TAU), head=(-3, 0, 0))
         for side, sx in (('L', 1), ('R', -1)):
             sh = R.head_pos(arm, 'upperarm.' + side)
             sw = math.sin(t * TAU + (0 if side == 'R' else math.pi))

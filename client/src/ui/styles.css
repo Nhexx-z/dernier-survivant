@@ -133,6 +133,21 @@ a.btn { text-decoration: none; }
 .mbtn.play { background: var(--green); font-size: 34px; padding: 14px 16px; animation: playPulse 1.8s ease-in-out infinite; }
 .mbtn.play .mi { background: #fff; } .mbtn.play small { color: #24561a; }
 .mbtn.multi .mi { background: #a9d6ff; } .mbtn.cred .mi { background: #dccbff; }
+.mbtn.base .mi { background: #ffd08a; } .mbtn.base small { display: block; font-family: var(--fb, inherit); font-size: 12px; color: var(--mut); font-weight: 700; letter-spacing: 0; }
+/* Barre de construction (Défense de base) */
+#buildBar { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 6px; z-index: 6; }
+#buildBar.on { display: flex; }
+#buildBar button { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 7px; min-width: 210px; padding: 6px 10px; border: 3px solid var(--ol); border-radius: 12px; background: var(--cream); color: var(--txt); font-family: var(--fh); font-size: 15px; box-shadow: 0 4px 0 var(--ol); cursor: pointer; text-align: left; }
+#buildBar button .ic { width: 20px; height: 20px; }
+#buildBar button span { display: flex; gap: 3px; align-items: center; font-size: 14px; color: #6b4a1e; }
+#buildBar button span .ic { width: 15px; height: 15px; }
+#buildBar button kbd { font-family: var(--fh); font-size: 11px; background: var(--ol); color: #fff; border-radius: 5px; padding: 1px 6px; }
+#buildBar button.sel { background: #ffe08a; transform: translateX(-6px); }
+#buildBar button[data-poor] { opacity: .55; }
+#buildBar button.skip { background: var(--green); color: #fff; }
+#buildBar button.skip kbd { background: #fff; color: var(--ol); }
+body.touch #buildBar kbd { display: none; }
+@media (max-width: 820px) { #buildBar button { min-width: 0; font-size: 13px; grid-template-columns: auto 1fr auto; } #buildBar button kbd { display: none; } }
 @keyframes playPulse { 0%, 100% { box-shadow: 0 6px 0 var(--ol); } 50% { box-shadow: 0 6px 0 var(--ol), 0 0 0 6px rgba(111, 211, 74, .4); } }
 .mbtn:hover { transform: translateY(-2px) translateX(3px); box-shadow: 0 8px 0 var(--ol); }
 .mbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ol); animation: none; }

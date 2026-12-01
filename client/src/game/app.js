@@ -6,6 +6,8 @@ import { Props, preloadProps } from '../render/props.js';
 import { Zombies, preloadZombies } from '../render/zombies.js';
 import { Survivor, preloadSurvivor } from '../render/survivor.js';
 import { Fx } from '../render/fx.js';
+import { BaseGfx } from '../render/basegfx.js';
+import { BUILD, BUILD_IDS } from '../../../shared/base.js';
 import { Hud } from '../ui/hud.js';
 import { Menus } from '../ui/menus.js';
 import { Audio } from '../audio/audio.js';
@@ -60,6 +62,8 @@ export class App {
       this.zombies = new Zombies(this.core);
       this.fx = new Fx(this.core);
       this.survivors = [new Survivor(this.core.scene)];
+      this.baseGfx = new BaseGfx(this.core);
+      this.build = { type: null, rot: 0 };
       this.buildShowcase();
       this.setLoad(0.55, 'Chargement des modèles…');
       const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
@@ -85,6 +89,7 @@ export class App {
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.autoPause(); });
       window.addEventListener('blur', () => this.autoPause());
       this.initDecor();
+      this.initBaseControls();
       this.setLoad(0.8, 'Préparation des shaders…'); await tick();
       // Préchauffage : compile tous les shaders maintenant plutôt qu'en pleine partie
       this.updateWorld3D(0, true);
@@ -101,6 +106,7 @@ export class App {
       const params = new URLSearchParams(location.search);
       if (params.get('room')) this.menus.joinFromLink(params.get('room'));
       else if (params.get('mode') === 'online') this.menus.open('pMulti');
+      else if (params.get('mode') === 'base') this.startBase(false);
     } catch (err) {
       console.error(err);
       const l = document.getElementById('loading');
@@ -190,6 +196,27 @@ export class App {
     this.showBanner(map.name.toUpperCase() + (coop ? ' · COOP' : ''), map.icon, '#ffcb3d', 2.2);
     if (!s.tutorialDone && !coop) this.tutorial = { step: 0, t: 0 };
   }
+  // Défense de base (solo ou coop locale) : protéger le drapeau, construire entre les vagues
+  startBase(coop) {
+    this.audio.init();
+    this.coop = !!coop;
+    const s = this.save;
+    const players = [this.playerDesc(0, s.ships.includes(s.ship) ? s.ship : 'nova', s.name, coop ? PLAYER_COLORS[0] : null)];
+    if (coop) {
+      const s2 = s.ships.includes(s.ship2) ? s.ship2 : s.ships.find(x => x !== s.ship) || s.ship;
+      players.push(this.playerDesc(1, s2, 'Joueur 2', PLAYER_COLORS[1]));
+    }
+    const map = ['prairie', 'foret', 'cimetiere'].includes(s.map) ? s.map : 'foret';
+    this.session = new LocalSession({ mode: 'base', map, players, spawnR: this.spawnR() });
+    this.me = 0;
+    this.build.type = null;
+    this.beginSession();
+    this.showBanner('DÉFENSE DE BASE', 'flag', '#ffcb3d', 2.6, 'Protège le drapeau');
+    if (!s.baseHelp) {
+      s.baseHelp = true; persist(s);
+      this.hint = { text: this.input.touch ? 'Touche une construction en bas pour bâtir · Reste près d\'un arbre pour couper du bois' : 'Clic gauche : tirer · Clic droit ou C : couper du bois / réparer · 1-4 : construire · molette ou T : tourner', life: 14 };
+    }
+  }
   // Partie en ligne : la simulation tourne sur le serveur
   startOnline(session) {
     this.audio.init();
@@ -225,6 +252,8 @@ export class App {
   spawnR() { return Math.max(700, Math.hypot(this.core.viewHX, this.core.viewHZ) + 60); }
   endSession() {
     if (this.session && this.session.net) this.net.leaveRoom();
+    if (this.build) this.build.type = null;
+    const bb = document.getElementById('buildBar'); if (bb) bb.classList.remove('on');
     this.session = null; this.coop = false;
     this.fx.clear(); this.fx.hideAll();
     for (const s of this.survivors) s.hide();
@@ -281,12 +310,24 @@ export class App {
         const g = this.core.groundAt(this.input.mouse.x, this.input.mouse.y, { x: 0, y: 0 });
         if (g) { inp.ax = g.x - p.x; inp.ay = g.y - p.y; inp.aim = Math.hypot(inp.ax, inp.ay) > 8; }
       }
+      if (view.base) {
+        const bt = this.input.mouse.buttons, building = pid === 0 && !!this.build.type;
+        inp.fire = pid === 0 && !building && (bt & 1) === 1 && this.input.mouse.in;
+        inp.use = (pid === 0 && !building && (bt & 2) === 2) || this.input.pressed(pid === 0 ? ['KeyC'] : ['Numpad0']);
+        if (this.input.touch) { inp.auto = true; inp.use = true; }
+        if (this.input.padFor && this.input.padFor(pid, this.coop)) {
+          const pad = this.input.padFor(pid, this.coop);
+          if (pad.buttons[7] && pad.buttons[7].pressed) inp.fire = true;
+          if (pad.buttons[2] && pad.buttons[2].pressed) inp.use = true;
+        }
+      }
       inputs.set(id, inp);
     }
     return inputs;
   }
   updateGame(dt, ts) {
     const S = this.session;
+    this.updateBuildBar();
     const blocked = this.state !== 'play' || (!S.net && !!S.needsChoice());
     const events = S.update(dt, this.collectInputs(), blocked);
     for (const e of events) this.onEvent(e);
@@ -377,6 +418,16 @@ export class App {
       case 'horde': A.play('horde'); this.showBanner('LA HORDE ARRIVE', 'triangle-alert', '#ffcb3d', 2); break;
       case 'boss': A.play('boss'); this.showBanner('UN MASTODONTE APPROCHE', 'boss', '#ff6b6b', 2.8); this.input.vibrate([80, 60, 80], this.save.settings.vib); break;
       case 'banner': this.showBanner(e.text, 'trophy', '#ffcb3d', 2.2); break;
+      // Défense de base
+      case 'wave': A.play('horde'); this.showBanner('VAGUE ' + e.n, 'zombie', '#ff6b6b', 2.4, e.dirs.length > 1 ? e.dirs.length + ' hordes arrivent' : 'La horde arrive'); break;
+      case 'waveEnd': A.play('levelup'); this.showBanner('VAGUE ' + e.n + ' REPOUSSÉE', 'shield', '#7be37b', 2.4, '+' + e.bonus + ' bois'); break;
+      case 'built': A.play('click'); this.fx.puff(e.x, e.y, 6, 14, 60, true); break;
+      case 'sbreak': if (!e.quiet) A.play('boom', 0, { x: e.x, y: e.y }); this.fx.chunk(e.x, e.y, '#6b4a2a', 14, 220, 5); this.fx.puff(e.x, e.y, 8, 22, 80, true); break;
+      case 'chop': A.play('hit', 0, mine ? null : pos); this.fx.chunk(e.x, e.y, '#c89a5a', 4, 160, 3); break;
+      case 'felled': A.play('boom', 0, { x: e.x, y: e.y }); this.fx.chunk(e.x, e.y, '#6b4a2a', 16, 240, 6); this.fx.puff(e.x, e.y, 10, 26, 90, true); break;
+      case 'tfire': A.play('shoot', 0, { x: e.x, y: e.y }); this.fx.burst(e.x, e.y, '#ffd27a', 3, 120, 24); break;
+      case 'flaghit': if (!this._flagWarn || this._flagWarn < performance.now() - 6000) { this._flagWarn = performance.now(); this.menus.toast('Le drapeau est attaqué !', 'flag', 'info'); A.play('hurt'); } break;
+      case 'flaglost': this.showBanner('LE DRAPEAU EST TOMBÉ', 'flag', '#ff4f5e', 3, 'Vague ' + e.wave); A.play('gameover'); break;
       case 'spit': A.play('spit', 0, pos); break;
       case 'down': {
         const p = view.playerById(e.pid);
@@ -403,14 +454,15 @@ export class App {
     const S = this.session, w = S.world;
     this.audio.play('gameover');
     this.input.vibrate([100, 50, 150], this.save.settings.vib);
-    if (w.mode === 'solo' && !w.players[0].revived && (this.save.coins >= 150 || this.save.gems >= 3)) this.menus.openRevive();
+    if (w.mode === 'solo' && !w.base && !w.players[0].revived && (this.save.coins >= 150 || this.save.gems >= 3)) this.menus.openRevive();
     else this.finishLocal();
   }
   finishLocal() {
     const S = this.session, w = S.world, p = w.players[0], save = this.save;
     for (const m of checkMissions(save, w, p)) this.menus.toast(`Mission accomplie : ${m.text}`, 'circle-check', 'ok');
     const before = { maps: null };
-    const earned = w.players.reduce((a, q) => a + w.earnings(q), 0);
+    const earned = w.players.reduce((a, q) => a + w.earnings(q), 0) + (w.base ? w.base.wave * 25 : 0);
+    if (w.base) save.bestWave = Math.max(save.bestWave || 0, w.base.wave);
     const prevBest = save.best;
     save.mapBest[w.map.id] = Math.max(save.mapBest[w.map.id] || 0, w.t);
     save.coins += earned; save.runs++;
@@ -460,7 +512,8 @@ export class App {
     const core = this.core, S = this.session, map = this.currentMap();
     this.ground.setMap(map.id);
     if (this.grassMap !== map.id) { this.grassMap = map.id; this.grass.setMap(map.id, core.q.grass); }
-    this.props.setMap(map.id);
+    const baseV = S && S.view.base;
+    this.props.setMap(map.id, baseV ? 340 : 150);
     let night;
     if (S) {
       const view = S.view, me = view.playerById(this.me);
@@ -480,7 +533,8 @@ export class App {
       core.camera.lookAt(core.camT.x + sx, 0, core.camT.z + sz);
       night = nightAt(view.map, view.t);
       this.ground.update(); this.grass.update(ts);
-      this.props.update(null, ts);
+      if (baseV) { const rem = baseV.w.props.removed; this.props.update(pr => rem.has(pr.key), ts, baseV.removedVer); }
+      else this.props.update(null, ts);
       core.setAtmosphere(map.id, night, ts);
       this.props.updateLights(night, core.camT.x, core.camT.z);
       this.updateLights(night, me);
@@ -495,7 +549,10 @@ export class App {
         sv.update(p, ts, dt || 0.016);
       });
       this.fx.render(view, ts);
+      this.baseGfx.update(view.base, ts, view.base ? this.buildPreview(view) : null);
+      this.baseGfx.updateAxe(this.survivors[0], me, ts);
     } else {
+      this.baseGfx.hide();
       night = Math.max(nightAt(map, 0), 0.68);
       this.menuCamera(ts, dt);
       this.ground.update(); this.grass.update(ts);
@@ -526,6 +583,80 @@ export class App {
       core.flash.intensity = 0; core.muzzle.intensity = 0;
       core.fill.position.set(this.show.x + 120, 90, this.show.z + 160); core.fill.color.setHex(0x9fb4ff); core.fill.distance = 600; core.fill.intensity = this.session ? 0 : 3.5;
     }
+  }
+
+  /* ---------- Défense de base : construction ---------- */
+  initBaseControls() {
+    const cv = document.getElementById('hud');
+    const bar = document.getElementById('buildBar');
+    this.buildBarKey = '';
+    const base = () => this.state === 'play' && this.session && this.session.view.base;
+    cv.addEventListener('contextmenu', e => { if (base()) e.preventDefault(); });
+    cv.addEventListener('mousedown', e => {
+      if (!base() || !this.build.type) return;
+      if (e.button === 2) { this.selectBuild(null); return; }
+      if (e.button === 0) this.placeBuild();
+    });
+    cv.addEventListener('wheel', e => { if (base() && this.build.type) { this.build.rot += Math.sign(e.deltaY) * Math.PI / 4; e.preventDefault(); } }, { passive: false });
+    cv.addEventListener('pointerup', e => { if (e.pointerType === 'touch' && base() && this.build.type) { this.input.mouse.x = e.clientX; this.input.mouse.y = e.clientY; this.input.mouse.in = true; this.placeBuild(); } });
+    window.addEventListener('keydown', e => {
+      if (!base() || e.repeat) return;
+      const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+      if (i >= 0 && !this.session.needsChoice()) { this.selectBuild(this.build.type === BUILD_IDS[i] ? null : BUILD_IDS[i]); }
+      else if (e.code === 'KeyB') this.selectBuild(this.build.type ? null : 'wall');
+      else if (e.code === 'KeyT') this.build.rot += Math.PI / 4;
+      else if (e.code === 'KeyX' && this.build.type) this.demolishAtCursor();
+      else if (e.code === 'KeyN') { const b = this.session.view.base; if (b.phase === 'prep') b.skipPrep(); }
+      else if (e.code === 'Escape' && this.build.type) { this.selectBuild(null); e.stopPropagation(); }
+    }, true);
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !base()) return;
+      if (b.dataset.b === 'skip') { const v = this.session.view.base; if (v.phase === 'prep') v.skipPrep(); return; }
+      this.selectBuild(this.build.type === b.dataset.b ? null : b.dataset.b);
+    });
+  }
+  selectBuild(t) { this.build.type = t; this.buildBarKey = ''; if (t) this.audio.play('click'); }
+  cursorGround() {
+    const m = this.input.mouse;
+    return this.core.groundAt(m.x, m.y, { x: 0, y: 0 });
+  }
+  buildPreview(view) {
+    if (!this.build.type || this.state !== 'play') return null;
+    const g = this.cursorGround(), me = view.playerById(this.me);
+    if (!g || !me) return null;
+    const x = Math.round(g.x / 8) * 8, y = Math.round(g.y / 8) * 8, rot = Math.round(this.build.rot / (Math.PI / 4)) * (Math.PI / 4);
+    const ok = !view.base.canBuild(this.build.type, x, y, rot) && Math.hypot(x - me.x, y - me.y) <= 380;
+    return { type: this.build.type, x, y, rot, ok };
+  }
+  placeBuild() {
+    const view = this.session.view, me = view.playerById(this.me), pv = this.buildPreview(view);
+    if (!pv || !me) return;
+    const why = view.base.build(me, pv.type, pv.x, pv.y, pv.rot);
+    if (why) {
+      this.audio.play('deny');
+      const msg = { bois: 'Pas assez de bois', loin: 'Trop loin', drapeau: 'Trop près du drapeau', place: 'La place est prise', arbre: 'Un obstacle gêne' }[why] || 'Impossible ici';
+      this.menus.toast(msg, 'triangle-alert', 'info');
+    }
+  }
+  demolishAtCursor() {
+    const view = this.session.view, me = view.playerById(this.me), g = this.cursorGround();
+    if (!g || !me) return;
+    let best = null, bd = 60;
+    for (const s of view.base.structs) { const d = Math.hypot(s.x - g.x, s.y - g.y); if (d < bd) { bd = d; best = s; } }
+    if (best && view.base.demolish(me, best.id)) this.audio.play('click');
+  }
+  updateBuildBar() {
+    const bar = document.getElementById('buildBar');
+    const v = this.state === 'play' && this.session && this.session.view.base;
+    if (!v) { if (bar.classList.contains('on')) bar.classList.remove('on'); return; }
+    bar.classList.add('on');
+    const key = Math.floor(v.wood) + ':' + this.build.type + ':' + v.phase;
+    if (key === this.buildBarKey) return;
+    this.buildBarKey = key;
+    const ICON = { wall: 'fence', wall2: 'brick-wall', spikes: 'triangle-alert', turret: 'crosshair' };
+    bar.innerHTML = BUILD_IDS.map((id, i) => { const B = BUILD[id]; return `<button data-b="${id}" class="${this.build.type === id ? 'sel' : ''}" ${v.wood < B.wood ? 'data-poor="1"' : ''}><kbd>${i + 1}</kbd>${icon(ICON[id] || 'hammer')}<b>${B.name}</b><span>${B.wood} ${icon('trees')}</span></button>`; }).join('') +
+      (v.phase === 'prep' ? `<button data-b="skip" class="skip"><kbd>N</kbd>${icon('play')}<b>Lancer la vague</b></button>` : '');
   }
 
   /* ---------- Scène du menu : feu de camp à la tombée de la nuit ---------- */

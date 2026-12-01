@@ -250,7 +250,7 @@ def skin(name, col='#c99a7a', stubble=0.0, lips='#a0585a', blush=0.2):
         c = g.mix(g.math('MULTIPLY', st, stubble), c, '#2a2220')
     g.color(c)
     g.rough(g.math('ADD', 0.5, g.math('MULTIPLY', n, 0.15)))
-    g.bump(g.math('MULTIPLY', n, 0.2), 0.04, 0.001)
+    g.bump(g.math('ADD', g.math('MULTIPLY', pores, 0.25), g.math('MULTIPLY', n, 0.2)), 0.05, 0.0008)
     try:
         g.bsdf.inputs['Subsurface Weight'].default_value = 0.0
     except KeyError:
@@ -303,13 +303,17 @@ def simple(name, col, rough=0.6, m=0.0):
 
 
 def eye(name, iris='#4a6a8a'):
-    """Œil : sclère, iris et pupille selon la direction -Y (avant)."""
+    """Œil : sclère légèrement rosée sur les bords, iris strié avec anneau limbique sombre, pupille, cornée brillante."""
     g = N(name)
     sep = g.n('ShaderNodeSeparateXYZ')
     g.l(g.coord.outputs['Normal'], sep.inputs['Vector'])
-    # -Y vers l'avant : plus on regarde devant, plus on est dans l'iris
     f = g.math('MULTIPLY', sep.outputs['Y'], -1.0)
-    c = g.ramp(f, [(0.0, '#d8d2c8'), (0.78, '#d8d2c8'), (0.8, iris), (0.94, iris), (0.95, '#080808'), (1.0, '#080808')])
+    # stries radiales de l'iris
+    st = g.noise(260, 3, 0.6, vec=g.scaled(1, 0.05, 1))
+    c = g.ramp(f, [(0.0, '#c9a8a0'), (0.45, '#e8e2da'), (0.79, '#e4ddd4'), (0.8, '#2a2a28'), (0.825, iris), (0.93, iris), (0.945, '#050505'), (1.0, '#050505')])
+    irism = g.math('MULTIPLY', g.math('GREATER_THAN', f, 0.81), g.math('LESS_THAN', f, 0.94))
+    c = g.mix(g.math('MULTIPLY', irism, g.math('MULTIPLY', st, 0.55)), c, '#000000')
+    c = g.mix(g.math('MULTIPLY', irism, g.math('MULTIPLY', g.math('SUBTRACT', 1, st), 0.25)), c, '#ffffff', 'SCREEN')
     g.color(c)
-    g.rough(0.08)
+    g.rough(0.04)
     return g.m

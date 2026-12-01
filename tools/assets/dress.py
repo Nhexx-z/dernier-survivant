@@ -118,7 +118,7 @@ def fold_noise(v, amp, freq, seed=0.0, axis=None):
 def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fold_freq=26, rim=0.004, seed=0.0, extra_off=None, neck=None):
     """Couche de vêtement copiée du corps.
     keep_region : ensemble de régions conservées ; cuts : [(point, normale)] (côté normale retiré)."""
-    bm = bm_of(src)
+    bm = bm_of(src, keep_weights=True)
     kill = [v for v in bm.verts if regions[v.index] not in keep_region]
     bmesh.ops.delete(bm, geom=kill, context='VERTS')
     for co, no in cuts:
@@ -153,6 +153,8 @@ def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fo
             v.co = v.co - (v.normal if v.normal.length > 0 else nrm.normalized()) * rim
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     ob = B.new_obj(name, me)
+    for g in src.vertex_groups:
+        ob.vertex_groups.new(name=g.name)
     B.shade_smooth(ob)
     B.set_mat(ob, mat)
     return ob
@@ -261,7 +263,7 @@ def _band(name, P, w, t, mat):
 def surface_patch(src, name, pred, offset, mat, rim=0.002, folds=0.0):
     """Pièce découpée dans une surface (poche, sourcils, barbe, cheveux…) puis décalée.
     pred(v) -> épaisseur (0 = hors de la pièce)."""
-    bm = bm_of(src)
+    bm = bm_of(src, keep_weights=True)
     bm.normal_update()
     th = {v.index: pred(v.co) for v in bm.verts}
     kill = [v for v in bm.verts if th[v.index] <= 0]
@@ -279,6 +281,8 @@ def surface_patch(src, name, pred, offset, mat, rim=0.002, folds=0.0):
             v.co = v.co - v.normal * rim
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     o = B.new_obj(name, me)
+    for g in src.vertex_groups:
+        o.vertex_groups.new(name=g.name)
     B.shade_smooth(o)
     B.set_mat(o, mat)
     return o

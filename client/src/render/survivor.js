@@ -154,31 +154,32 @@ export class Survivor {
     root.visible = !(p.inv > 0 && !p.down && Math.floor(ts * 20) % 2 === 0 && p.inv < 2.4);
     root.position.set(p.x, 0, p.y);
     root.scale.setScalar(this.base);
-    // vitesse réelle (déduite du déplacement) pour orienter les jambes
-    const vx = (p.x - S.lx) / Math.max(dt, 1e-3), vz = (p.y - S.lz) / Math.max(dt, 1e-3);
-    S.lx = p.x; S.lz = p.y;
-    const spd = Math.hypot(vx, vz);
-    const moving = p.moving && !p.down && spd > 20 && spd < 2000;
-    S.run += ((moving ? 1 : 0) - S.run) * Math.min(1, dt * 10);
+    // Locomotion : les jambes suivent la direction de course (donnée par la simulation, sans bruit),
+    // le buste se tourne vers la visée ; au-delà de ~110° on court à reculons. Tout est lissé.
+    const moving = !!p.moving && !p.down;
+    S.run += ((moving ? 1 : 0) - S.run) * (1 - Math.exp(-dt * 9));
     // roulade : démarre avec l'esquive, dure un peu plus longtemps que le déplacement
     if (p.dashT > 0 && !S.dashed) { S.dashed = true; S.dodge = 0.42; S.dodgeA = Math.atan2(p.dvy || p.lmy || 0, p.dvx || p.lmx || 1); }
     if (p.dashT <= 0) S.dashed = false;
     S.dodge = Math.max(0, S.dodge - dt);
     const dk = S.dodge > 0 ? Math.min(1, S.dodge / 0.08, (0.42 - S.dodge) / 0.04 + 0.2) : 0;
-    let yaw = Math.PI / 2 - p.aim;
-    if (S.dodge > 0) yaw = Math.PI / 2 - S.dodgeA;
-    root.rotation.set(0, yaw, 0);
-    // angle entre la course et la visée → hanches tournées, course à reculons si besoin
-    let rel = 0;
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const moveA = Math.atan2(p.lmy || 0, p.lmx || 1);
+    let legsTarget = p.aim;
     if (moving) {
-      const ma = Math.atan2(vz, vx);
-      rel = Math.atan2(Math.sin(ma - p.aim), Math.cos(ma - p.aim));
-    }
-    const back = Math.abs(rel) > 1.95;
-    if (back !== S.back && S.run < 0.3 || S.run < 0.05) S.back = back;
-    let off = S.back ? Math.atan2(Math.sin(rel - Math.PI), Math.cos(rel - Math.PI)) : rel;
-    off = Math.max(-1.1, Math.min(1.1, off));
-    S.yawOff += (off * S.run - S.yawOff) * Math.min(1, dt * 8);
+      const diff = Math.abs(wrap(p.aim - moveA));
+      if (!S.back && diff > 2.0) S.back = true;
+      else if (S.back && diff < 1.55) S.back = false;
+      legsTarget = S.back ? moveA + Math.PI : moveA;
+    } else S.back = false;
+    if (S.legsA === undefined) S.legsA = legsTarget;
+    S.legsA += wrap(legsTarget - S.legsA) * (1 - Math.exp(-dt * 11));
+    let legsA = S.legsA;
+    if (S.dodge > 0) legsA = S.dodgeA;
+    root.rotation.set(0, Math.PI / 2 - legsA, 0);
+    // rotation du buste vers la visée (repère trois.js : lacet = -angle de jeu)
+    const twistT = S.dodge > 0 ? 0 : Math.max(-1.9, Math.min(1.9, wrap(legsA - p.aim)));
+    S.yawOff += (twistT - S.yawOff) * (1 - Math.exp(-dt * 16));
     const R = this.rig;
     this.placeWeapons(p, false);
     if (!R) return;
@@ -187,18 +188,24 @@ export class Survivor {
     const w = { idleLo: (1 - S.run) * (1 - d) * (1 - dn), runLo: S.run * (1 - d) * (1 - dn), dodge: d, down: dn };
     w[up] = (1 - d) * (1 - dn);
     R.weights(w);
-    R.a.runLo.timeScale = (S.back ? -1 : 1) * Math.max(0.7, Math.min(1.7, spd / 125));
+    R.a.runLo.timeScale = S.back ? -1.35 : 1.5;
     if (S.dodge > 0) R.a.dodge.time = (1 - S.dodge / 0.42) * R.a.dodge.getClip().duration;
     R.mixer.update(dt);
-    // recul de l'arme : léger mouvement du buste
     const b = R.bone;
-    if (b.chest && p.recoil > 0) { Q1.setFromAxisAngle(V1.set(1, 0, 0), -p.recoil * 0.06); b.chest.quaternion.multiply(Q1); }
-    // hanches vers la course, buste vers la visée
-    if (b.hips && Math.abs(S.yawOff) > 0.001 && !p.down && d < 0.5) {
+    // buste vers la visée : la rotation est répartie sur la colonne, la poitrine et le cou
+    if (b.spine && Math.abs(S.yawOff) > 0.001 && !p.down && d < 0.5) {
       this.root.updateMatrixWorld(true);
-      this.twist(b.hips, -S.yawOff);
-      this.twist(b.spine, S.yawOff * 0.55);
-      this.twist(b.chest, S.yawOff * 0.45);
+      this.twist(b.spine, S.yawOff * 0.4);
+      this.twist(b.chest, S.yawOff * 0.4);
+      if (b.neck) this.twist(b.neck, S.yawOff * 0.2);
+    }
+    // recul de l'arme : léger mouvement du buste
+    if (b.chest && p.recoil > 0) { Q1.setFromAxisAngle(V1.set(1, 0, 0), -p.recoil * 0.05); b.chest.quaternion.multiply(Q1); }
+    // coupe du bois : le buste frappe en rythme (la hache est posée par le rendu de la base)
+    if (p.chopping === 1 && b.chest && b.spine) {
+      const k = Math.sin(performance.now() / 1000 * 15);
+      Q1.setFromAxisAngle(V1.set(1, 0, 0), 0.25 + k * 0.3); b.spine.quaternion.multiply(Q1);
+      Q1.setFromAxisAngle(V1.set(1, 0, 0), 0.15 + k * 0.2); b.chest.quaternion.multiply(Q1);
     }
     this.root.updateMatrixWorld(true);
     this.placeWeapons(p, true);
@@ -232,7 +239,7 @@ export class Survivor {
     const active = this.held;
     this.wVis = false;
     for (const k in W) W[k].visible = false;
-    if (!R || !ready || !W[active] || (p && p.down)) return;
+    if (!R || !ready || !W[active] || (p && (p.down || p.chopping === 1))) return;
     const b = R.bone, hR = b.handR, hL = b.handL, fR = b.forearmR;
     if (!hR || !hL || !fR) return;
     const wo = W[active];

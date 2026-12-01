@@ -6,6 +6,7 @@ import {
 } from './data.js';
 import { Rng } from './rng.js';
 import { PropField } from './obstacles.js';
+import { Base } from './base.js';
 
 const CELL = 64;
 const gkey = (cx, cy) => cx * 100003 + cy;
@@ -34,7 +35,7 @@ export class World {
     this.rng = new Rng(o.seed || 1);
     this.online = !!o.online;
     this.maxEnemies = this.online ? MAX_ENEMIES.online : MAX_ENEMIES.local;
-    this.props = new PropField(this.map.id, 150);
+    this.props = new PropField(this.map.id, this.rules.base ? 340 : 150);
     this.spawnR = o.spawnR || 760;   // distance d'apparition (hors de l'écran)
     this.arena = this.rules.arena;    // rayon de l'arène (0 = monde infini)
     this.t = 0; this.tick = 0; this.over = false; this.winner = null; this.started = o.started !== false;
@@ -46,6 +47,7 @@ export class World {
     this.spawnAcc = 0; this.nextSwarm = 60; this.nextBoss = 150; this.bossKills = 0;
     this.cx = 0; this.cy = 0;
     this._tmp = [0, 0]; this._cand = [];
+    this.base = this.rules.base ? new Base(this) : null;
     for (const p of o.players || []) this.addPlayer(p);
   }
 
@@ -99,6 +101,7 @@ export class World {
     p.input.mx = mx; p.input.my = my;
     const ax = +inp.ax || 0, ay = +inp.ay || 0, al = Math.hypot(ax, ay);
     p.input.aim = !!inp.aim && al > 0.01 && isFinite(al);
+    p.input.fire = !!inp.fire; p.input.use = !!inp.use; p.input.auto = !!inp.auto;
     if (p.input.aim) { p.input.ax = ax / al; p.input.ay = ay / al; }
   }
   stats(p) {
@@ -289,7 +292,10 @@ export class World {
     this.emit({ e: 'hurt', pid: p.id, x: p.x, y: p.y });
     if (p.hp <= 0) {
       p.hp = 0;
-      if (this.mode === 'coop' && this.activePlayers() > 1) {
+      if (this.base) {
+        p.down = true; p.downT = 8; p.dashT = 0;
+        this.emit({ e: 'down', pid: p.id, x: p.x, y: p.y });
+      } else if (this.mode === 'coop' && this.activePlayers() > 1) {
         p.down = true; p.downT = 10; p.dashT = 0;
         this.emit({ e: 'down', pid: p.id, x: p.x, y: p.y });
       } else if (this.mode === 'versus') this.eliminate(p);
@@ -443,6 +449,11 @@ export class World {
   /* ---------- Armes ---------- */
   aimAt(p, a) { p.aimTo = a; p.aimT = 0.7; }
   targetAngle(p, range) {
+    // Tir manuel (Défense de base) : on tire quand le joueur appuie, dans la direction visée
+    if (this.rules.manual && !p.input.auto) {
+      if (!p.input.fire || p.chopping) return null;
+      return p.input.aim ? Math.atan2(p.input.ay, p.input.ax) : p.aim;
+    }
     if (p.input.aim) {
       if (!this.nearest(p.x, p.y, range + 120)) return null;
       return Math.atan2(p.input.ay, p.input.ax);
@@ -619,7 +630,14 @@ export class World {
       p.abOver = Math.max(0, p.abOver - dt); p.abHole = Math.max(0, p.abHole - dt);
       if (p.overT > 0) p.overT = Math.max(0, p.overT - dt);
       if (p.down) {
-        if (this.mode === 'coop' && this.rules.respawn) {
+        if (this.base) {
+          p.downT -= dt;
+          if (p.downT <= 0) {
+            p.down = false; p.hp = Math.round(p.maxHp * 0.7); p.inv = 2.5;
+            p.x = this.base.flag.x + rng.range(-40, 40); p.y = this.base.flag.y + 60;
+            this.emit({ e: 'up', pid: p.id, x: p.x, y: p.y });
+          }
+        } else if (this.mode === 'coop' && this.rules.respawn) {
           p.downT -= dt;
           if (p.downT <= 0) {
             const mate = this.nearestPlayer(p.x, p.y);
@@ -668,7 +686,8 @@ export class World {
 
     // --- Apparitions ---
     const M = this.map.mod;
-    if (this.mode === 'versus') {
+    if (this.base) this.base.step(dt);
+    else if (this.mode === 'versus') {
       const over = this.t > 300 ? 1 + (this.t - 300) / 60 : 1;
       const rate = Math.min(10, (1.1 + this.t * 0.028) * M.spawn * over) * na;
       this.spawnAcc += rate * dt;
@@ -678,8 +697,9 @@ export class World {
     }
     // En classé, chaque survivant a sa propre pression : la limite grandit avec le nombre de joueurs en vie
     const cap = this.mode === 'versus' ? Math.min(720, 110 * Math.max(1, na)) : this.maxEnemies;
+    if (this.base) this.spawnAcc = 0;
     while (this.spawnAcc >= 1) { this.spawnAcc -= 1; if (this.enemies.length < cap) this.spawnEnemy(this.pickType()); }
-    if (this.t >= this.nextSwarm) {
+    if (!this.base && this.t >= this.nextSwarm) {
       // Encerclement : un anneau complet de zombies (plus fréquent et plus épais pendant la nuit sanglante)
       const blood = this.dt2() > BLOOD_T;
       this.nextSwarm += blood ? 25 : 60;
@@ -694,7 +714,7 @@ export class World {
       this.emit({ e: 'horde' });
     }
     if (!this.bloodShown && this.dt2() >= BLOOD_T) { this.bloodShown = true; this.emit({ e: 'blood' }); }
-    if (this.t >= this.nextBoss) {
+    if (!this.base && this.t >= this.nextBoss) {
       this.nextBoss += 150;
       if (this.spawnEnemy('boss')) this.emit({ e: 'boss' });
     }
@@ -704,7 +724,7 @@ export class World {
     const far = this.spawnR + 520, tmp = this._tmp;
     for (const e of this.enemies) {
       if (e.dead) continue;
-      const tp = this.nearestPlayer(e.x, e.y);
+      const tp = this.base ? this.base.target(e) : this.nearestPlayer(e.x, e.y);
       if (!tp) break;
       let dx = tp.x - e.x, dy = tp.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -736,11 +756,13 @@ export class World {
         const sl = Math.hypot(sx, sy);
         if (sl > 2) { sx = sx / sl * 2; sy = sy / sl * 2; }
       }
-      const slow = e.burn > 0 ? 0.85 : 1;
+      if (e.slowT > 0) e.slowT -= dt;
+      const slow = (e.burn > 0 ? 0.85 : 1) * (e.slowT > 0 ? 0.45 : 1);
       const vx = mvx * e.spd * slow + sx * 80, vy = mvy * e.spd * slow + sy * 80;
       e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt;
       if (!e.boss && (this.tick + e.id) % 2 === 0) { this.props.collide(e.x, e.y, e.r * 0.8, tmp); e.x = tmp[0]; e.y = tmp[1]; }
       if (this.arena) { const dd = Math.hypot(e.x, e.y), lim = this.arena - e.r; if (dd > lim) { e.x *= lim / dd; e.y *= lim / dd; } }
+      if (this.base) this.base.afterMove(e, dt);
       e.walk += dt * Math.hypot(vx, vy) / (e.r * 1.1);
       const kd = Math.min(1, 10 * dt);
       e.kx -= e.kx * kd; e.ky -= e.ky * kd;
@@ -769,7 +791,7 @@ export class World {
           e.shoot = e.boss ? 2.6 : rng.range(2.4, 3.4);
         }
       }
-      if (d < e.r + tp.r) this.hitPlayer(tp, e.dmg);
+      if (tp.ship && d < e.r + tp.r) this.hitPlayer(tp, e.dmg);
       // Zombie trop loin de tous les survivants : il réapparaît plus près (monde infini uniquement)
       if (!e.boss && !this.arena && Math.hypot(e.x - tp.x, e.y - tp.y) > far) {
         const a = rng.next() * TAU, R = this.spawnR + 60;

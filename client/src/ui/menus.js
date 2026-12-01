@@ -28,6 +28,7 @@ export class Menus {
     $('hTheme').onclick = () => { const st = this.save.settings; st.theme = this.app.themeDark ? 'light' : 'dark'; persist(this.save); this.app.applyTheme(); this.app.audio.play('click'); };
     const chev = `<span class="chev">${icon('chevron-right')}</span>`;
     $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span>`;
+    $('bBase').innerHTML = `<span class="mi">${icon('castle')}</span><span class="mt">DÉFENSE DE BASE<small>Protège le drapeau</small></span>${chev}`;
     $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR</span>${chev}`;
     $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span><span class="mt">PARAMÈTRES</span>${chev}`;
     $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span><span class="mt">CRÉDITS</span>${chev}`;
@@ -41,6 +42,7 @@ export class Menus {
     $('homeHint').textContent = '';
     $('bPlay').onclick = () => a.startLocal(false);
     $('bMulti').onclick = () => this.open('pMulti');
+    $('bBase').onclick = () => a.startBase(false);
     $('bSettings').onclick = () => this.open('pSettings');
     $('bCredits').onclick = () => this.open('pCredits');
     $('bMaps').onclick = () => this.open('pMaps');
@@ -628,7 +630,7 @@ export class Menus {
       const buyable = PERMS.filter(pp => !permCapped(pp, s.perm[pp.id] || 0) && permCost(pp, s.perm[pp.id] || 0) <= s.coins).length;
       const tip = ship ? `${icon('sparkles')} Tu peux débloquer ${ship.name} !` : buyable ? `${icon('store')} ${buyable} amélioration${buyable > 1 ? 's' : ''} disponible${buyable > 1 ? 's' : ''} dans la boutique` : `${icon('trophy')} Record : ${fmtTime(s.best)}. Encore une partie ?`;
       const pct1 = s.axp / axpFor(s.alvl);
-      html = `<div class="ptitle"><h2>${d.rec ? 'NOUVEAU RECORD !' : d.coop ? 'L\'ÉQUIPE EST TOMBÉE' : 'DÉVORÉ !'}</h2></div>
+      html = `<div class="ptitle"><h2>${w.base ? 'LE DRAPEAU EST TOMBÉ' : d.rec ? 'NOUVEAU RECORD !' : d.coop ? 'L\'ÉQUIPE EST TOMBÉE' : 'DÉVORÉ !'}</h2></div>${w.base ? `<p class="center" style="margin:-4px 0 8px;font-weight:800">${icon('flag')} Vagues repoussées : ${Math.max(0, w.base.wave - 1)} · meilleur : ${Math.max(0, (s.bestWave || 1) - 1)}</p>` : ''}
         <div class="stats">${this.stat('clock', fmtTime(w.t), 'Temps survécu')}${this.stat('zombie', fmtNum(p.kills), 'Zombies éliminés')}${this.stat('star', p.lvl, 'Niveau atteint')}${this.stat('boss', p.bossKills, 'Mastodontes')}${this.stat('flame', p.bestCombo, 'Combo max')}${this.stat('swords', fmtNum(p.dmgDone), 'Dégâts infligés')}</div>
         <div class="earn"><span style="color:#c98a00">+${d.earned} ${icon('coin')}</span>${p.gemsRun ? `<span style="color:#8a4fff">+${p.gemsRun} ${icon('gem')}</span>` : ''}${w.map.mult > 1 ? `<small>${w.map.name} ×${String(w.map.mult).replace('.', ',')}</small>` : ''}<small>total : ${s.coins} pièces · ${s.gems} gemme${s.gems > 1 ? 's' : ''}</small></div>
         <div class="acc"><div class="shield sm">${s.alvl}</div><div class="xpbar big"><i id="oXp" style="width:${Math.round((d.ups.length ? 0 : d.axpBefore) * 100)}%"></i><span>+${d.axp} XP de compte</span></div></div>

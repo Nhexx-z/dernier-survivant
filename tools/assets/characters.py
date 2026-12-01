@@ -406,7 +406,6 @@ def build(spec):
             W = J['hand.' + sd]; E = J['forearm.' + sd]; d = (W - E).normalized()
             P2 = np.array([x.co[:] for x in o.data.vertices])
             g = D.shell(o, 'glove', {'all'}, [(tuple(W - d * 0.03 * s), tuple(-d))], 0.0022, gm, J, ['all'] * len(P2), folds=0.0006, rim=0.002)
-            R.skin_weights(g, arm, only=lambda n, sd=sd: n.endswith('.' + sd) and (n.startswith('f_') or n.startswith('hand') or n.startswith('forearm')), sharp=6.0)
             pieces.append(g)
     # ceinture
     bvh_pants = D.bvh_of([pants])
@@ -480,6 +479,17 @@ def build(spec):
         headwear += make_beard(head, c, hk, hair_m)
     headwear += make_brows(head, c, hk, hair_m, spec.get('brow', 1.0))
     eye_m = M.eye('eye_' + spec['id'], spec.get('iris', '#4a6a8a'))
+    lash_m = M.simple('lash', '#120d0a', 0.7)
+    for e in eyes:
+        # ligne de cils le long du bord de la paupière supérieure
+        E = Vector(e.tolist())
+        pts = []
+        for k in range(13):
+            th = math.radians(10 + 160 * k / 12)
+            dx = 0.0118 * math.cos(th) * hk; dz = (0.0046 * math.sin(th) - 0.0004) * hk
+            dy = -math.sqrt(max(0.0, (0.0137 * hk) ** 2 - dx * dx - dz * dz))
+            pts.append(E + Vector((dx, dy, dz)))
+        headwear.append(D.ring_tube('lash', pts, 0.00065 * hk, lash_m, seg=5, closed=False))
     for e in eyes:
         eb = B.prim('sphere', 'eye', size=(0.0123 * hk,) * 3, loc=tuple(e), seg=20, rings=14)
         B.shade_smooth(eb)
@@ -494,12 +504,15 @@ def build(spec):
     if spec.get('goggles'):
         headwear += goggles(bvh_head, c, hk, M.rubber('gframe', '#202020'), M.plastic('glens', spec.get('lens', '#3a8a9a'), 0.05))
     for o in headwear:
+        # couvre-chefs, yeux et cheveux suivent la tête rigidement
+        for g in list(o.vertex_groups):
+            o.vertex_groups.remove(g)
         vg = o.vertex_groups.new(name='head')
         vg.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
     # ---- poids des vêtements : copiés du corps (même déformation → aucune traversée)
     for o in pieces:
-        if o.name.startswith('glove') or not len(o.data.vertices):
-            continue
+        if not len(o.data.vertices) or len(o.vertex_groups):
+            continue  # les couches de vêtements ont déjà les poids exacts du corps
         D.copy_weights(o, body)
     # ---- on retire la peau cachée sous les vêtements (garde le cou, les poignets et ce qui dépasse)
     bvh_cloth = D.bvh_of([pants, top, boots])

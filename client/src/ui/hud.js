@@ -189,17 +189,19 @@ export class Hud {
     // Chrono, compteurs
     const pauseW = 56;
     let rightY;
+    const BS = view.base;
     if (mob) {
-      this.chip(R - pauseW, T + 2, 32, 'clock', fmtTime(view.t), 'right');
+      if (!BS) this.chip(R - pauseW, T + 2, 32, 'clock', fmtTime(view.t), 'right');
       const w1 = this.chip(R, T + 44, 28, 'coin', String(p.runCoins), 'right', '#c98a00');
       this.chip(R - w1 - 6, T + 44, 28, 'zombie', fmtNum(p.kills), 'right');
       rightY = T + 92;
     } else {
-      this.chip(W / 2, T, 42, 'clock', fmtTime(view.t), 'center');
+      if (!BS) this.chip(W / 2, T, 42, 'clock', fmtTime(view.t), 'center');
       const w1 = this.chip(R - pauseW, T + 4, 34, 'coin', String(p.runCoins), 'right', '#c98a00');
       this.chip(R - pauseW - w1 - 8, T + 4, 34, 'zombie', fmtNum(p.kills), 'right');
       rightY = T + 66;
     }
+    if (BS) rightY = this.baseHud(st, BS, p, W, H, T, R, mob, rightY);
     // Mode compétitif : survivants restants, rang, malédiction
     if (mode === 'versus') {
       const left = view.players.filter(q => !q.out).length;
@@ -280,6 +282,45 @@ export class Hud {
       c.fillStyle = '#ffcb3d'; c.beginPath(); c.arc(j.ox + dx * k, j.oy + dy * k, 25, 0, TAU); c.fill(); c.stroke();
     }
     if (st.fpsOn) this.text(Math.round(st.fpsVal) + ' FPS', this.W - 12, this.H - 12, 13, '#fff', 'right', 3);
+  }
+  // Défense de base : vague, compte à rebours, drapeau, bois, direction des hordes, progression de la coupe
+  baseHud(st, BS, p, W, H, T, R, mob, rightY) {
+    const c = this.ctx, cx = W / 2;
+    const alive = st.view.enemies.reduce((a, e) => a + (e.dead ? 0 : 1), 0) + BS.queue.length;
+    const txt = BS.phase === 'prep' ? (BS.wave ? 'VAGUE ' + (BS.wave + 1) : 'PREMIÈRE VAGUE') + ' DANS ' + fmtTime(Math.ceil(BS.timer)) : 'VAGUE ' + BS.wave + ' · ' + alive + ' zombies';
+    this.chip(cx, T, mob ? 32 : 40, BS.phase === 'prep' ? 'hammer' : 'zombie', txt, 'center', BS.phase === 'prep' ? '#2f7a2f' : '#c0392b');
+    // drapeau
+    const fw = mob ? 170 : 260, fy = T + (mob ? 40 : 50), r = Math.max(0, BS.flag.hp / BS.flag.maxHp);
+    this.bar(cx - fw / 2, fy, fw, mob ? 14 : 18, r, r < 0.3 ? '#ff8a8a' : '#ffd36b', r < 0.3 ? '#d7263d' : '#e09a1a');
+    this.text('DRAPEAU ' + Math.ceil(BS.flag.hp), cx, fy + (mob ? 7 : 9) + 0.5, mob ? 10 : 12, '#fff', 'center', 3);
+    // bois
+    const wy = rightY + 2;
+    this.chip(R, wy, mob ? 28 : 34, 'trees', Math.floor(BS.wood) + ' bois', 'right', '#7a4a16');
+    // direction des hordes (flèches au bord de l'écran)
+    if (BS.phase === 'wave' && st.core) {
+      const core = st.core, o = { x: 0, y: 0, ok: false }, S = this.S;
+      for (const a of BS.dirs) {
+        core.project(BS.flag.x + Math.cos(a) * 1500, 0, BS.flag.y + Math.sin(a) * 1500, o);
+        const sx = o.x / S, sy = o.y / S, dx = sx - W / 2, dy = sy - H / 2, k = Math.min((W / 2 - 40) / Math.abs(dx || 1), (H / 2 - 60) / Math.abs(dy || 1), 1);
+        if (k >= 1) continue;
+        const ax = W / 2 + dx * k, ay = H / 2 + dy * k, ang = Math.atan2(dy, dx);
+        c.save(); c.translate(ax, ay); c.rotate(ang);
+        c.globalAlpha = 0.65 + 0.35 * Math.sin(st.ts * 6);
+        c.fillStyle = '#ff4f5e'; c.strokeStyle = '#1f2233'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(18, 0); c.lineTo(-10, -13); c.lineTo(-4, 0); c.lineTo(-10, 13); c.closePath(); c.fill(); c.stroke();
+        c.restore();
+      }
+      c.globalAlpha = 1;
+    }
+    // coupe / réparation : anneau de progression au-dessus du survivant
+    if (p.chopping && st.core) {
+      const o = { x: 0, y: 0, ok: false };
+      st.core.project(p.x, 70, p.y, o);
+      const x = o.x / this.S, y = o.y / this.S, k = p.chopping === 1 ? (p.chopT || 0) / 0.42 : 1;
+      c.lineWidth = 5; c.strokeStyle = 'rgba(31,34,51,.8)'; c.beginPath(); c.arc(x, y, 14, 0, TAU); c.stroke();
+      c.strokeStyle = p.chopping === 1 ? '#ffd36b' : '#7be37b'; c.beginPath(); c.arc(x, y, 14, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, k)); c.stroke();
+    }
+    return wy + 44;
   }
   abilities(p, view, ts, touch, coop, W, H, B) {
     const c = this.ctx, am = (1 - 0.08 * (p.perm?.ultcd || 0)) * (1 - 0.1 * (p.up.focus || 0));

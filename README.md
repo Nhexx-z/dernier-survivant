@@ -25,6 +25,7 @@ Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu cho
 | Domaine | Contenu |
 |---|---|
 | **Jeu** | 5 lieux (prairie, forêt, ville, désert, cimetière) avec cycle jour/nuit, 6 survivants, 7 armes et leurs 7 évolutions, 7 bonus passifs, 4 compétences (roulade, Méga-Bombe, rage, tornade), 6 types de zombies de tailles variables, élites, Mastodontes, « nuit sanglante » après 7 minutes |
+| **Défense de base** | Protéger un drapeau contre des vagues de zombies : couper du bois, construire barricades, murs renforcés, pieux et tourelles, réparer ; les zombies cassent ce qui leur barre la route ; tir manuel à la souris |
 | **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance |
 | **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
 | **Compétitif** | Arène partagée ; les victimes remplissent une jauge de malédiction qui envoie une meute vers le rival en tête ; dernier debout gagnant ; MMR façon Elo multi-joueurs ; 6 rangs ; historique ; classement public |
@@ -117,11 +118,12 @@ Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie 
 ## Tests
 
 ```bash
-npm test                         # simulation (11) + serveur multijoueur (8) : ~45 s
+npm test                         # simulation (13) + serveur multijoueur (8) : ~45 s
 npm run build && npm start &     # puis, avec Playwright installé :
 node tests/e2e/smoke.mjs         # parcours complet en solo dans un vrai navigateur
 node tests/e2e/online.mjs        # deux navigateurs qui jouent ensemble en ligne
 node tests/e2e/mobile.mjs        # téléphone en portrait et en paysage
+node tests/e2e/base.mjs          # mode Défense de base (construction, tir manuel, bois, vague)
 ```
 
 ## Régénérer les modèles et textures

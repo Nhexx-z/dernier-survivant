@@ -70,6 +70,7 @@ export class Props {
         if (name.startsWith('paint_')) m = pbr('paint', { map: tex(name + '_c') });
         else if (FOLIAGE[name]) {
           m = new THREE.MeshStandardMaterial({ map: tex(name + '_c'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, alphaToCoverage: false });
+          if (name === 'pine') m.color.setRGB(1.7, 1.7, 1.6);
           const wind = this.uWind;
           m.onBeforeCompile = sh => {
             sh.uniforms.uWind = wind;
@@ -124,17 +125,17 @@ export class Props {
     }
     this.MB = new THREE.Matrix4(); this.ML = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.PV = new THREE.Vector3(); this.SV = new THREE.Vector3(); this.Y = new THREE.Vector3(0, 1, 0);
   }
-  setMap(id) {
-    if (!this.field || this.field.map !== id) { this.field = new PropField(id, 150); this.key = ''; }
+  setMap(id, clear = 150) {
+    if (!this.field || this.field.map !== id || this.field.clear !== clear) { this.field = new PropField(id, clear); this.key = ''; }
   }
   /**
    * @param hide  fonction (prop) → true pour masquer un objet (ex. devant le survivant du menu)
    */
-  update(hide, ts) {
+  update(hide, ts, ver = 0) {
     if (ts !== undefined) this.uWind.value = ts;
     if (!this.ready) return;
     const core = this.core, c = core.camT, F = this.field;
-    const key = F.map + ':' + Math.floor(c.x / 120) + ':' + Math.floor(c.z / 120) + ':' + Math.round(core.viewHX) + (hide ? 'm' : 'g');
+    const key = F.map + ':' + Math.floor(c.x / 120) + ':' + Math.floor(c.z / 120) + ':' + Math.round(core.viewHX) + (hide ? 'm' : 'g') + ':' + ver;
     if (key === this.key) return;
     this.key = key;
     const cnt = {};

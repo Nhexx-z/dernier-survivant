@@ -190,6 +190,8 @@ def build(vid, spec):
             vg = sp.vertex_groups.new(name='chest'); vg.add(list(range(len(sp.data.vertices))), 1.0, 'REPLACE')
             pieces.append(sp)
     for o in headwear:
+        for g in list(o.vertex_groups):
+            o.vertex_groups.remove(g)
         vg = o.vertex_groups.new(name='head'); vg.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
     for o in pieces:
         if not o.vertex_groups:

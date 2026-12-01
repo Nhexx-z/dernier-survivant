@@ -69,7 +69,12 @@ export class PropField {
       }
     }
     if (this.clear > 0) arr = arr.filter(p => p.x * p.x + p.y * p.y > this.clear * this.clear);
-    for (const p of arr) p.solid = (SOLID[p.kind] || 0) * p.sc;
+    // identifiant stable de chaque objet (arbres coupés en Défense de base)
+    arr.forEach((p, i) => { p.key = cx + ',' + cy + ',' + i; });
+    for (const p of arr) {
+      p.gone = !!(this.removed && this.removed.has(p.key));
+      p.solid = p.gone ? 0 : (SOLID[p.kind] || 0) * p.sc;
+    }
     if (this.cache.size > 4000) this.cache.clear();
     this.cache.set(key, arr);
     return arr;

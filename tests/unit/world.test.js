@@ -134,3 +134,49 @@ test('bonus permanents au-delà du maximum : effet réduit, plafonds respectés,
   const P = PERMS.find(x => x.id === 'dmg');
   assert.ok(permCost(P, 11) > permCost(P, 10) && isFinite(permCost(P, 200)));
 });
+
+test('défense de base : bois, constructions, vagues, barricades cassées, drapeau', async () => {
+  const { World } = await import('../../shared/world.js');
+  const { BUILD } = await import('../../shared/base.js');
+  const w = new World({ mode: 'base', map: 'foret', seed: 11, players: [{ id: 0, ship: 'nova' }] });
+  const B = w.base, p = w.players[0];
+  assert.equal(B.phase, 'prep');
+  // construire : coûte du bois, refusé sans bois ou sur le drapeau
+  const wood0 = B.wood;
+  assert.equal(B.build(p, 'wall', 120, 0, Math.PI / 2), null);
+  assert.equal(B.wood, wood0 - BUILD.wall.wood);
+  assert.equal(B.build(p, 'wall', 0, 0, 0), 'drapeau');
+  assert.equal(B.build(p, 'wall', 120, 0, Math.PI / 2), 'place');
+  // couper du bois : on se place à côté d'un arbre et on maintient [E]
+  let tree = null;
+  for (let i = -6; i <= 6 && !tree; i++) for (let j = -6; j <= 6 && !tree; j++) for (const pr of w.props.props(i, j)) if (pr.kind === 'tree' || pr.kind === 'pine') { tree = pr; break; }
+  assert.ok(tree, 'un arbre existe');
+  p.x = tree.x + tree.solid + p.r + 4; p.y = tree.y;
+  const before = B.wood;
+  for (let k = 0; k < 30 * 4; k++) { w.setInput(0, { mx: 0, my: 0, use: true }); w.step(1 / 30); p.x = tree.x + tree.solid + p.r + 4; p.y = tree.y; if (tree.gone) break; }
+  assert.ok(B.wood > before, 'le bois augmente');
+  // les vagues arrivent ; un zombie bloqué par une barricade la frappe
+  B.timer = 0.01; w.step(1 / 30);
+  assert.equal(B.phase, 'wave'); assert.equal(B.wave, 1);
+  const s = B.structs[0], hp0 = s.hp;
+  p.x = 900; p.y = 900;
+  const z = w.spawnEnemy('brute', 300, 0);
+  for (let k = 0; k < 30 * 8; k++) { w.setInput(0, { mx: 0, my: 0 }); w.step(1 / 30); if (s.dead) break; }
+  assert.ok(s.hp < hp0 || s.dead, 'la barricade a été frappée');
+  // le drapeau détruit met fin à la partie
+  B.flag.hp = 1; w.spawnEnemy('walker', 40, 0);
+  for (let k = 0; k < 30 * 10 && !w.over; k++) { w.setInput(0, { mx: 0, my: 0 }); w.step(1 / 30); }
+  assert.ok(w.over, 'partie perdue quand le drapeau tombe');
+  void z;
+});
+
+test('défense de base : tir manuel (rien sans appui, tir à l\'appui)', async () => {
+  const { World } = await import('../../shared/world.js');
+  const w = new World({ mode: 'base', map: 'prairie', seed: 2, players: [{ id: 0, ship: 'nova' }] });
+  const p = w.players[0];
+  w.spawnEnemy('walker', p.x + 150, p.y);
+  for (let k = 0; k < 20; k++) { w.setInput(0, { mx: 0, my: 0, ax: 1, ay: 0, aim: true, fire: false }); w.step(1 / 30); }
+  assert.equal(w.bullets.length, 0, 'pas de tir automatique');
+  for (let k = 0; k < 20; k++) { w.setInput(0, { mx: 0, my: 0, ax: 1, ay: 0, aim: true, fire: true }); w.step(1 / 30); }
+  assert.ok(w.bullets.length > 0 || p.kills > 0, 'tir à l\'appui');
+});

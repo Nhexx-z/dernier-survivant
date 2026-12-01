@@ -3,6 +3,10 @@ oreilles) et mains à cinq doigts. Les repères des articulations viennent de hu
 import math
 import numpy as np
 import sdf as S
+
+
+def SDF_ell(c, r):
+    return S.ellipsoid(c, r)
 import human as H
 
 A42 = H.ARM_DROP
@@ -199,11 +203,23 @@ def head_sdf(p, J):
     sh.add(S.ellipsoid(Q(0, -0.086, -0.0625), np.array([0.02, 0.012, 0.0064 * lips + fem * 0.0012]) * s), 0.006 * s)
     sh.sub(S.ellipsoid(Q(0, -0.095, -0.0574), np.array([0.0232, 0.014, 0.001]) * s), 0.0012 * s)
     sh.sub(S.ellipsoid(Q(0, -0.094, -0.044), np.array([0.0035, 0.005, 0.005]) * s), 0.004 * s)  # philtrum
+    # --- détails réalistes (discrets) ---
+    for e in eyes:
+        sh.sub(SDF_ell(e + np.array([0, -0.004, 0.011]) * s, np.array([0.0135, 0.011, 0.0012]) * s), 0.0015 * s)  # pli de paupière
+        sh.add(S.ellipsoid(e + np.array([0, -0.006, -0.0128]) * s, np.array([0.011, 0.004, 0.0035]) * s), 0.004 * s)  # paupière inférieure
+    for sx in (-1, 1):
+        sh.sub(S.capsule(Q(0.019 * sx, -0.093, -0.033), Q(0.027 * sx, -0.084, -0.06), 0.001 * s), 0.003 * s)  # sillon naso-génien
+        sh.sub(S.sphere(Q(0.0255 * sx, -0.085, -0.058), 0.0012 * s), 0.0015 * s)  # commissures
+        sh.add(S.capsule(Q(0.0026 * sx, -0.0965, -0.042), Q(0.0032 * sx, -0.0955, -0.049), 0.0009 * s), 0.0015 * s)  # crêtes du philtrum
+    sh.sub(S.capsule(Q(-0.014, -0.0905, -0.0745), Q(0.014, -0.0905, -0.0745), 0.0014 * s), 0.003 * s)  # sillon mento-labial
     # oreilles : pavillon et conque
     for sx in (-1, 1):
         R = S.rot(0.2, -0.1 * sx, 0.06 * sx)
         ear = S.Shape().add(S.ellipsoid(Q(0.072 * sx, 0.012, -0.012), np.array([0.0075, 0.02, 0.029]) * s, R))
         ear.sub(S.ellipsoid(Q(0.078 * sx, 0.01, -0.015), np.array([0.005, 0.012, 0.017]) * s, R), 0.003 * s)
+        ear.add(S.ellipsoid(Q(0.076 * sx, 0.016, -0.002), np.array([0.0055, 0.016, 0.024]) * s, R), 0.002 * s)
+        ear.sub(S.ellipsoid(Q(0.079 * sx, 0.014, -0.004), np.array([0.004, 0.011, 0.018]) * s, R), 0.0015 * s)
+        sh.add(S.ellipsoid(Q(0.07 * sx, -0.006, -0.02), np.array([0.004, 0.005, 0.006]) * s), 0.003 * s)  # tragus
         sh.add(ear, 0.006 * s)
     # cou, sterno-cléido-mastoïdiens, pomme d'Adam
     sh.add(S.round_cone(V(J['neck']) + np.array([0, 0, -0.045]) * s0, Q(0, 0.03, -0.06), 0.053 * s0 * p.get('neckw', 1.0), 0.047 * s0), 0.03 * s)

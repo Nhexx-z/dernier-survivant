@@ -39,5 +39,22 @@ for (let i = 0; i < 10; i++) { await pg.evaluate(() => { const a = window.__app;
 await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.banner = null; a.setState('play', null); });
 await pg.waitForTimeout(7000);
 await pg.screenshot({ path: OUT + 'shot-night.jpg', type: 'jpeg', quality: 82, timeout: 180000 });
+// Défense de base : barricades, tourelles, horde qui attaque
+await pg.evaluate(() => { const a = window.__app; a.endSession(); a.save.map = 'foret'; a.startBase(false); a.hint = null; });
+await pg.waitForTimeout(800);
+await pg.evaluate(() => {
+  const a = window.__app, w = a.session.world, B = w.base, p = w.players[0];
+  B.wood = 999; p.xpNext = 1e9; p.inv = 99;
+  for (let i = -3; i <= 3; i++) B.build(p, i % 2 ? 'wall2' : 'wall', i * 72, -210, 0);
+  for (let i = -1; i <= 1; i++) B.build(p, 'wall', 250, -130 + i * 72, Math.PI / 2);
+  B.build(p, 'turret', 140, -120, 0); B.build(p, 'turret', -140, -120, 0); B.build(p, 'spikes', 0, -300, 0); B.build(p, 'spikes', -90, -300, 0);
+  B.timer = 0.01; w.step(1 / 30);
+  for (let i = 0; i < 30; i++) w.spawnEnemy(['walker', 'crawler', 'brute', 'walker'][i % 4], -260 + (i % 10) * 55, -380 - Math.floor(i / 10) * 60);
+  a.selectBuild('turret'); a.input.mouse.x = 1150; a.input.mouse.y = 560; a.input.mouse.in = true;
+});
+for (let i = 0; i < 16; i++) { await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.session.world.step(1 / 30); }); await pg.waitForTimeout(60); }
+await pg.evaluate(() => { const a = window.__app; for (const p of a.session.world.players) { p.opts = null; p.pendingLv = 0; } a.banner = null; a.setState('play', null); });
+await pg.waitForTimeout(7000);
+await pg.screenshot({ path: OUT + 'shot-base.jpg', type: 'jpeg', quality: 82, timeout: 180000 });
 await browser.close();
 console.log('captures écrites dans', OUT);

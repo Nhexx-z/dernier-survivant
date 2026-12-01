@@ -90,7 +90,7 @@ export class Ground {
           gM = m0 * gB.x + m1 * gB.y + m2 * gB.z;
           vec3 col = texture2D(tC0, gUV0).rgb * gB.x + texture2D(tC1, gUV1).rgb * gB.y + texture2D(tC2, gUV2).rgb * gB.z;
           vec3 soft = textureLod(tC0, gUV0, 4.0).rgb * gB.x + textureLod(tC1, gUV1, 4.0).rgb * gB.y + textureLod(tC2, gUV2, 4.0).rgb * gB.z;
-          col = mix(col, soft, 0.45) * 1.08;
+          col = mix(col, soft, 0.18) * 1.03;
           // variation à grande échelle (casse la répétition)
           float mac = gFbm(vW / 1100.0) * 0.6 + gFbm(vW / 300.0 + 11.0) * 0.4;
           col *= mix(uMacro.x, uMacro.y, mac);
@@ -109,11 +109,11 @@ export class Ground {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gM.g, 0.6, gPaint);')
         .replace('#include <normal_fragment_maps>', `
           vec3 tn = (texture2D(tN0, gUV0).xyz * gB.x + texture2D(tN1, gUV1).xyz * gB.y + texture2D(tN2, gUV2).xyz * gB.z) * 2.0 - 1.0;
-          tn.xy *= (1.0 - gPaint * 0.7) * 0.55;
+          tn.xy *= (1.0 - gPaint * 0.7) * 0.9;
           vec3 wn = normalize(vec3(tn.x, tn.z, tn.y));
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          float gAO = mix(1.0, gM.r, 0.4);
+          float gAO = mix(1.0, gM.r, 0.65);
           reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO;`);
     };
     this.mesh = new THREE.Mesh(geo, this.mat);

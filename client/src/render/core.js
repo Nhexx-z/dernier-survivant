@@ -17,15 +17,15 @@ export const QUALITY = {
 // el/az en degrés ; sun/fog en couleurs ; exp = exposition ; grade = [saturation, contraste, teinte des ombres, teinte des hautes lumières]
 export const ENV = {
   prairie:   { el: 50, az: 35, turb: 2.6, ray: 1.2, mie: 0.004, sun: 0xfff1d6, sunI: 3.4, hemi: [0xcfe4ff, 0x6a7a3a, 0.9], env: 0.85, fog: 0xc9dbe6, haze: 0.75, exp: 1.08,
-    grade: [1.14, 1.05, 0x24365a, 0xfff0d8] },
+    grade: [1.04, 1.09, 0x24365a, 0xfff0d8] },
   foret:     { el: 46, az: 40, turb: 3.5, ray: 1.4, mie: 0.005, sun: 0xffe9c4, sunI: 3.2, hemi: [0xcfe6d2, 0x3e5228, 0.95], env: 0.8, fog: 0xb4c8b0, haze: 0.85, exp: 1.12,
-    grade: [1.12, 1.05, 0x1e3a30, 0xfff0d0] },
+    grade: [1.02, 1.09, 0x1e3a30, 0xfff0d0] },
   ville:     { el: 52, az: 30, turb: 4, ray: 1.0, mie: 0.005, sun: 0xfff4e6, sunI: 3.2, hemi: [0xd8e2f0, 0x5a5e66, 0.95], env: 0.9, fog: 0xc2cad6, haze: 0.8, exp: 1.06,
-    grade: [1.08, 1.05, 0x283450, 0xfff2e4] },
+    grade: [0.98, 1.09, 0x283450, 0xfff2e4] },
   desert:    { el: 58, az: 30, turb: 4.5, ray: 1.0, mie: 0.004, sun: 0xffecc8, sunI: 3.5, hemi: [0xdfe8f6, 0xa8844e, 0.85], env: 0.8, fog: 0xebdcc0, haze: 0.7, exp: 1.02,
-    grade: [1.1, 1.05, 0x4a3a30, 0xfff0d8] },
+    grade: [1.02, 1.07, 0x4a3a30, 0xfff0d8] },
   cimetiere: { el: 30, az: 55, turb: 6, ray: 2.4, mie: 0.01, sun: 0xffb27a, sunI: 2.9, hemi: [0x9a9ed0, 0x3a3440, 0.95], env: 0.7, fog: 0x7a7898, haze: 0.95, exp: 1.15,
-    grade: [1.06, 1.06, 0x2a2c58, 0xffd8b0] },
+    grade: [0.95, 1.1, 0x2a2c58, 0xffd8b0] },
 };
 export const CAM_EL = 0.98; // inclinaison de la caméra de jeu (~56°) : on voit le côté des personnages
 
@@ -213,7 +213,7 @@ export class Core {
       g.setGBuffer(depth);
       g.updateGtaoMaterial({ radius: 22, distanceExponent: 1.6, thickness: 6, scale: 1.15, samples: q.ao >= 1 ? 16 : 12, distanceFallOff: 1, screenSpaceRadius: false });
       g.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-      g.blendIntensity = 0.75;
+      g.blendIntensity = 0.92;
       P.gtao = g;
     }
     if (q.bloom) P.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 1.1);

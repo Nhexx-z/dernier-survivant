@@ -32,6 +32,35 @@ function splatTex(col, seed) {
   g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.ellipse(-8, -10, 10, 6, -0.5, 0, TAU); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// Particules réalistes : sprites doux (feu additif, fumée) toujours face à la caméra
+function softTex(kind) {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  const r0 = new Rng(kind === 'fire' ? 7 : 13);
+  const blobs = Array.from({ length: 14 }, () => [r0.range(0.25, 0.75) * N, r0.range(0.25, 0.75) * N, r0.range(0.12, 0.3) * N]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (x - N / 2) / (N / 2), dy = (y - N / 2) / (N / 2), rr = Math.sqrt(dx * dx + dy * dy);
+    let v = 0;
+    for (const [bx, by, br] of blobs) { const q = Math.hypot(x - bx, y - by) / br; v += Math.max(0, 1 - q * q); }
+    v = Math.min(1, v * 0.55) * Math.max(0, 1 - rr * rr);
+    const i = (y * N + x) * 4;
+    if (kind === 'fire') { const core = Math.max(0, 1 - rr * 1.6); d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = Math.round(255 * Math.min(1, v * 0.8 + core * 0.7)); }
+    else { const sh = 200 + 55 * v; d[i] = sh; d[i + 1] = sh; d[i + 2] = sh; d[i + 3] = Math.round(255 * v * 0.9); }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function billboard(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+      vec3 bbC = vec3(instanceMatrix[3]); float bbS = length(vec3(instanceMatrix[0]));
+      vec4 mvPosition = modelViewMatrix * vec4(bbC, 1.0);
+      mvPosition.xy += position.xy * bbS * 2.0;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return mat;
+}
 const F_Y = new THREE.Color(0.95, 0.72, 0.22), F_O = new THREE.Color(0.95, 0.42, 0.06), F_R = new THREE.Color(0.8, 0.16, 0.04), F_S = new THREE.Color(0.3, 0.27, 0.28);
 const FC = new THREE.Color();
 function flameCol(k) {
@@ -61,13 +90,13 @@ export class Fx {
       acid: inst(new THREE.SphereGeometry(5.5, 10, 8), std(0x76ff03, { emissive: 0x3f9a00, emissiveIntensity: 1.1, roughness: 0.3 }), 160, true),
       gem: [0x40c4ff, 0x69f0ae, 0xe040fb].map(c => inst(new THREE.OctahedronGeometry(6), std(c, { emissive: c, emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.1, flatShading: true }), 320, true)),
       coin: inst(new THREE.CylinderGeometry(7, 7, 1.8, 20).rotateX(Math.PI / 2), std(0xffc61a, { metalness: 0.85, roughness: 0.25, emissive: 0x5a3a00 }), 170, true),
-      puff: inst(new THREE.IcosahedronGeometry(1, 1), std(0xe4e6d8, { roughness: 1, transparent: true, opacity: 0.7, depthWrite: false }), 320),
-      smoke: inst(new THREE.IcosahedronGeometry(1, 1), std(0x6b6f78, { roughness: 1, transparent: true, opacity: 0.75, depthWrite: false }), 200),
+      puff: inst(new THREE.PlaneGeometry(1, 1), billboard(basic(0xcfcac0, { map: this.smokeTex = softTex('smoke'), transparent: true, opacity: 0.55, depthWrite: false })), 320),
+      smoke: inst(new THREE.PlaneGeometry(1, 1), billboard(basic(0x4a4b50, { map: this.smokeTex, transparent: true, opacity: 0.7, depthWrite: false })), 200),
       spark: withCol(inst(new THREE.SphereGeometry(1, 6, 4), basic(0xffffff, { toneMapped: false }), 600)),
       chunk: withCol(inst(new THREE.IcosahedronGeometry(1, 0), std(0xffffff, { flatShading: true }), 260, true)),
       shell: inst(new THREE.CylinderGeometry(0.9, 0.9, 3.6, 6).rotateZ(Math.PI / 2), std(0xd4a017, { metalness: 0.85, roughness: 0.3 }), 90),
       leaf: withCol(inst(new THREE.PlaneGeometry(6, 3), std(0xffffff, { side: THREE.DoubleSide }), 240)),
-      flame: withCol(inst(new THREE.IcosahedronGeometry(1, 1), basic(0xffffff, { transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), 480)),
+      flame: withCol(inst(new THREE.PlaneGeometry(1, 1), billboard(basic(0xffffff, { map: this.fireTex = softTex('fire'), transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })), 480)),
       rocket: inst(new THREE.CylinderGeometry(2.6, 2.6, 14, 10).rotateX(Math.PI / 2), std(0xeeeeee, { roughness: 0.4, metalness: 0.3 }), 70, true),
       rtip: inst(new THREE.ConeGeometry(2.7, 6, 10).rotateX(Math.PI / 2).translate(0, 0, 10), std(0xe53935, { roughness: 0.4 }), 70),
       saw: inst(sawGeo(), std(0xcfd8dc, { metalness: 0.9, roughness: 0.22 }), 48, true),
@@ -85,8 +114,9 @@ export class Fx {
     this.boomMeshes = [];
     for (let i = 0; i < 8; i++) {
       const g = new THREE.Group();
-      const o = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), basic(0xff7a1a, { transparent: true, depthWrite: false, toneMapped: false }));
-      const inn = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12), basic(0xffe680, { transparent: true, depthWrite: false, toneMapped: false }));
+      const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fireTex, color: 0xff7a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      const inn = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fireTex, color: 0xffe08a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      o.scale.set(2.2, 2.2, 1); inn.scale.set(1.3, 1.3, 1); inn.position.y = 0.2;
       g.add(o, inn); g.visible = false; s.add(g); this.boomMeshes.push({ g, o, inn });
     }
     const st = document.createElement('canvas'); st.width = st.height = 128;

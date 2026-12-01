@@ -9,7 +9,7 @@ const names = ['heart', 'heart-pulse', 'shield', 'swords', 'sword', 'timer', 'co
   'volume-2', 'volume-x', 'skull', 'zap', 'flame', 'rocket', 'crosshair', 'magnet', 'footprints', 'book-open', 'syringe', 'dice-5', 'wind', 'bomb',
   'tornado', 'angry', 'lock', 'lock-open', 'pencil', 'x', 'chevron-left', 'chevron-right', 'map', 'store', 'scroll-text', 'star', 'log-in', 'log-out',
   'globe', 'wifi', 'wifi-off', 'refresh-cw', 'check', 'plus', 'gamepad-2', 'keyboard', 'monitor', 'medal', 'crown', 'target', 'loader-circle', 'copy',
-  'door-open', 'sparkles', 'circle-help', 'trees', 'building-2', 'ghost', 'sun', 'moon', 'clock', 'flag', 'info', 'triangle-alert', 'circle-check',
+  'door-open', 'sparkles', 'circle-help', 'trees', 'fence', 'brick-wall', 'hammer', 'axe', 'castle', 'tree-pine', 'building-2', 'ghost', 'sun', 'moon', 'clock', 'flag', 'info', 'triangle-alert', 'circle-check',
   'biceps-flexed', 'gauge', 'expand', 'briefcase-medical', 'sprout', 'mouse-pointer-2', 'arrow-left', 'list', 'history', 'chart-column', 'gift',
   'hourglass', 'radio', 'house', 'mail', 'eye', 'smartphone', 'maximize', 'film', 'award', 'circle-dot', 'flame-kindling', 'shield-half', 'mountain'];
 const out = {};

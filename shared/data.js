@@ -158,6 +158,8 @@ export const MODES = {
   solo:   { name: 'Solo',             sharedXp: false, respawn: false, arena: 0,    maxPlayers: 1 },
   coop:   { name: 'Coopération',      sharedXp: true,  respawn: true,  arena: 0,    maxPlayers: 4 },
   versus: { name: 'Dernier Survivant', sharedXp: false, respawn: false, arena: 1500, maxPlayers: 8 },
+  // Défense de base : drapeau à protéger, constructions, vagues ; tir à la souris (automatique au tactile)
+  base:   { name: 'Défense de base',  sharedXp: true,  respawn: true,  arena: 1700, maxPlayers: 4, base: true, manual: true },
 };
 
 /* ---------- Divers ---------- */
