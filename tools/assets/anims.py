@@ -19,6 +19,17 @@ def toe_vec(J, side, pitch=0.0):
     return d
 
 
+def grip(arm, right=(62, 78, 52), left=(42, 55, 38), thumb=(15, 25, 20)):
+    """Mains qui tiennent l'arme (doigts fléchis)."""
+    R.finger_curl(arm, 'R', right, thumb)
+    R.finger_curl(arm, 'L', left, thumb)
+
+
+def relaxed(arm):
+    R.finger_curl(arm, 'R', (18, 25, 15), (8, 10, 8))
+    R.finger_curl(arm, 'L', (18, 25, 15), (8, 10, 8))
+
+
 def legs_planted(arm, J, s, spread=0.0, bend=0.0):
     for side, sx in (('L', 1), ('R', -1)):
         a = rest_ankle(J, side) + Vector((spread * sx * s, 0, 0))
@@ -49,6 +60,7 @@ def surv_idle(J, s):
         legs_planted(arm, J, s, 0.02)
         spine_pose(arm, lean=2 + 0.8 * b, neck=(0, 0, 0), head=(-2, 0, 0))
         arms_relaxed(arm, J, s, t)
+        grip(arm)
     return f
 
 
@@ -83,6 +95,7 @@ def surv_run(J, s, stride=0.75):
             sw = math.sin(t * TAU + (0 if side == 'R' else math.pi))
             w = sh + Vector((0.12 * sx * s, -0.18 * s * sw - 0.08 * s, -0.36 * s))
             R.arm_ik(arm, side, w, Vector((0.4 * sx, 1, -0.3)), Vector((0, -0.6, -0.4)), Vector((0, 0, 1)))
+        grip(arm)
     return f
 
 
@@ -96,6 +109,7 @@ def aim_pistol(J, s):
         lw = Vector((0.005 * s, -0.38 * s, 1.275 * s + 0.004 * s * b))
         R.arm_ik(arm, 'R', rw, Vector((-0.7, 0.3, -1)), Vector((0.02, -0.55, -0.85)), Vector((-1, 0, 0)))
         R.arm_ik(arm, 'L', lw, Vector((0.8, 0.2, -1)), Vector((-0.45, -0.6, -0.5)), Vector((0, 0, 1)))
+        grip(arm)
     return f
 
 
@@ -109,6 +123,7 @@ def aim_rifle(J, s):
         lw = Vector((-0.05 * s, -0.55 * s, 1.215 * s + 0.004 * s * b))
         R.arm_ik(arm, 'R', rw, Vector((-1, 0.5, -0.7)), Vector((0.05, -0.5, -0.85)), Vector((-1, 0, 0)))
         R.arm_ik(arm, 'L', lw, Vector((0.4, 0.0, -1)), Vector((-0.3, -0.7, -0.3)), Vector((0, 0, 1)))
+        grip(arm, left=(55, 65, 45))
     return f
 
 
@@ -124,6 +139,7 @@ def dodge(J, s):
             R.rot_rest(arm, 'upperarm.' + side, R.eul(-70 * tuck, 0, 30 * sx * tuck))
             R.rot_rest(arm, 'forearm.' + side, R.eul(-90 * tuck, 0, 0))
         spine_pose(arm, lean=35 * tuck, head=(30 * tuck, 0, 0))
+        grip(arm, left=(70, 85, 60))
     return f
 
 
@@ -139,6 +155,7 @@ def down(J, s):
         R.rot_rest(arm, 'forearm.R', R.eul(-20, 0, 0))
         R.rot_rest(arm, 'upperarm.L', R.eul(-10, 0, 25))
         R.rot_rest(arm, 'forearm.L', R.eul(-30, 0, 0))
+        relaxed(arm)
     return f
 
 
@@ -156,6 +173,7 @@ def menu_pistol(J, s):
         R.arm_ik(arm, 'R', sh + Vector((-0.06 * s, -0.08 * s, -0.5 * s)), Vector((-0.3, 1, -0.2)), Vector((0.0, -0.35, -1)), Vector((-1, 0, 0)))
         sh = R.head_pos(arm, 'upperarm.L')
         R.arm_ik(arm, 'L', sh + Vector((0.07 * s, 0.0, -0.51 * s)), Vector((0.3, 1, -0.2)), Vector((0.05, -0.1, -1)), Vector((0, -1, 0)))
+        grip(arm, left=(20, 28, 18))
     return f
 
 
@@ -171,6 +189,7 @@ def menu_rifle(J, s):
         spine_pose(arm, lean=3 + 0.8 * b, twist=8, neck=(0, 0, look * 0.4), head=(-4, 0, look * 0.6 - 6))
         R.arm_ik(arm, 'R', Vector((-0.13 * s, -0.13 * s, 1.03 * s)), Vector((-1, 0.6, -0.4)), Vector((0.1, -0.4, -0.9)), Vector((-1, 0, 0)))
         R.arm_ik(arm, 'L', Vector((0.1 * s, -0.24 * s, 1.24 * s)), Vector((0.8, 0.2, -1)), Vector((-0.5, -0.5, 0.2)), Vector((0, 0, 1)))
+        grip(arm, left=(55, 65, 45))
     return f
 
 
@@ -215,6 +234,7 @@ def z_walk(J, s):
             sh = R.head_pos(arm, 'upperarm.' + side)
             w = sh + Vector((0.06 * sx * s + 0.03 * s * math.sin(ph), -0.5 * s - 0.06 * s * math.sin(ph), -0.12 * s + 0.07 * s * math.cos(ph) - (0.12 * s if side == 'R' else 0)))
             R.arm_ik(arm, side, w, Vector((0.6 * sx, 0.3, -1)), Vector((0.05 * sx, -0.8, -0.5)), Vector((0, 0, 1)))
+        R.finger_curl(arm, 'R', (30, 45, 40), (10, 10, 10)); R.finger_curl(arm, 'L', (30, 45, 40), (10, 10, 10))
     return f
 
 
@@ -233,6 +253,7 @@ def z_crawl(J, s):
             sh = R.head_pos(arm, 'upperarm.' + side)
             w = Vector((sh.x + 0.12 * sx * s, sh.y - 0.25 * s - 0.2 * s * k, 0.06 * s + max(0, math.cos(ph + (0 if side == 'L' else math.pi))) * 0.1 * s))
             R.arm_ik(arm, side, w, Vector((0.8 * sx, 0.5, 0.6)), Vector((0, -1, -0.2)), Vector((0, 0, 1)))
+        R.finger_curl(arm, 'R', (40, 50, 40), (10, 10, 10)); R.finger_curl(arm, 'L', (40, 50, 40), (10, 10, 10))
     return f
 
 
@@ -248,6 +269,7 @@ def z_attack(J, s):
             sh = R.head_pos(arm, 'upperarm.' + side)
             w = sh + Vector((0.05 * sx * s - 0.12 * sx * s * math.sin(ph), -0.45 * s - 0.1 * s * k, 0.05 * s + 0.18 * s * math.cos(ph)))
             R.arm_ik(arm, side, w, Vector((0.7 * sx, 0.2, -0.6)), Vector((-0.2 * sx, -0.9, -0.4)), Vector((0, 0, 1)))
+        R.finger_curl(arm, 'R', (35, 50, 45), (10, 10, 10)); R.finger_curl(arm, 'L', (35, 50, 45), (10, 10, 10))
     return f
 
 
@@ -264,6 +286,7 @@ def z_death(J, s):
             R.rot_rest(arm, 'upperarm.' + side, R.eul(-60 * (1 - e) - 10, 0, (20 + 50 * e) * sx))
             R.rot_rest(arm, 'forearm.' + side, R.eul(-40 * (1 - e) - 20, 0, 0))
         spine_pose(arm, lean=20 * (1 - e) - 5 * e, head=(-10 * (1 - e) + 25 * e, 0, 30 * e))
+        R.finger_curl(arm, 'R', (25, 30, 20), (10, 10, 10)); R.finger_curl(arm, 'L', (25, 30, 20), (10, 10, 10))
     return f
 
 

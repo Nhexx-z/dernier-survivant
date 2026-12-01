@@ -6,7 +6,7 @@ from mathutils import Vector, Matrix, Quaternion, Euler
 import blib as B
 
 # (os, tête, queue, parent, rayon typique pour les poids)
-def bone_defs(J):
+def bone_defs(J, fingers=None):
     D = [
         ('root', Vector((0, 0, 0)), Vector((0, 0.12, 0)), None, 0),
         ('hips', J['hips'], J['spine'], 'root', 0.15),
@@ -26,17 +26,24 @@ def bone_defs(J):
             ('foot.' + s, J['foot.' + s], J['toe.' + s], 'shin.' + s, 0.05),
             ('toe.' + s, J['toe.' + s], J['toe_end.' + s], 'foot.' + s, 0.04),
         ]
+        if fingers:
+            for fname, pts in fingers[s].items():
+                par = 'hand.' + s
+                for i in range(len(pts) - 1):
+                    bn = 'f_%s%d.%s' % (fname, i + 1, s)
+                    D.append((bn, Vector(pts[i]), Vector(pts[i + 1]), par, 0.0085 if fname != 'thumb' else 0.011))
+                    par = bn
     return D
 
 
-def build_armature(J, name='rig'):
+def build_armature(J, name='rig', fingers=None):
     arm_data = bpy.data.armatures.new(name)
     arm = B.new_obj(name, arm_data)
     bpy.context.view_layer.objects.active = arm
     arm.select_set(True)
     bpy.ops.object.mode_set(mode='EDIT')
     eb = arm_data.edit_bones
-    defs = bone_defs(J)
+    defs = bone_defs(J, fingers)
     for (n, h, t, par, r) in defs:
         b = eb.new(n)
         b.head = h; b.tail = t
@@ -59,12 +66,12 @@ def seg_dist(P, a, b):
     return np.linalg.norm(P - proj, axis=1)
 
 
-def skin_weights(mesh_obj, arm, rigid=None, sharp=5.0):
+def skin_weights(mesh_obj, arm, rigid=None, sharp=5.0, only=None):
     """Poids automatiques : distance normalisée aux segments d'os (3 os max par sommet).
     rigid : dict nom_de_groupe_de_sommets -> os (pièces rigides : chapeaux, sac, lunettes…)."""
     me = mesh_obj.data
     P = np.array([v.co[:] for v in me.vertices])
-    names = [b.name for b in arm.data.bones if b.use_deform]
+    names = [b.name for b in arm.data.bones if b.use_deform and (only is None or only(b.name))]
     radii = dict(arm['radii'])
     W = np.zeros((len(P), len(names)))
     for i, n in enumerate(names):
@@ -108,9 +115,69 @@ def skin_weights(mesh_obj, arm, rigid=None, sharp=5.0):
         vg = mesh_obj.vertex_groups.get(gname)
         if vg:
             mesh_obj.vertex_groups.remove(vg)
-    mod = mesh_obj.modifiers.new('arm', 'ARMATURE')
-    mod.object = arm
+    attach(mesh_obj, arm)
+
+
+def attach(mesh_obj, arm):
+    if not mesh_obj.modifiers.get('arm'):
+        mod = mesh_obj.modifiers.new('arm', 'ARMATURE')
+        mod.object = arm
     mesh_obj.parent = arm
+
+
+def heat_weights(mesh_obj, arm, exclude=()):
+    """Poids par diffusion de chaleur (Blender). Renvoie False si l'algorithme échoue."""
+    for o in bpy.context.scene.objects:
+        o.select_set(False)
+    mesh_obj.select_set(True); arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    saved = {}
+    for b in arm.data.bones:
+        if any(b.name.startswith(x) for x in exclude):
+            saved[b.name] = b.use_deform; b.use_deform = False
+    try:
+        bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    except Exception as e:
+        print('chaleur :', e)
+    for n, v in saved.items():
+        arm.data.bones[n].use_deform = v
+    me = mesh_obj.data
+    ok = sum(1 for v in me.vertices if any(g.weight > 0.01 for g in v.groups))
+    print('poids chaleur : %d / %d sommets' % (ok, len(me.vertices)))
+    return ok > 0.97 * len(me.vertices)
+
+
+def palm_normal(arm, side):
+    """Normale de la paume (repère de repos) : perpendiculaire aux doigts, tournée vers le bas en pose A."""
+    bones = arm.data.bones
+    if 'f_index1.' + side not in bones:
+        return None, None
+    x = (bones['f_middle1.' + side].tail_local - bones['f_middle1.' + side].head_local).normalized()
+    t = (bones['f_index1.' + side].head_local - bones['f_pinky1.' + side].head_local).normalized()
+    n = x.cross(t).normalized()
+    if n.z > 0:
+        n = -n
+    return n, t
+
+
+def finger_curl(arm, side, curl, thumb=None):
+    """Fléchit les doigts (degrés par phalange) vers la paume ; thumb = flexion du pouce."""
+    n, t = palm_normal(arm, side)
+    if n is None:
+        return
+    for fname in ('index', 'middle', 'ring', 'pinky', 'thumb'):
+        cc = thumb if (fname == 'thumb' and thumb is not None) else curl
+        for i in range(3):
+            bn = 'f_%s%d.%s' % (fname, i + 1, side)
+            if bn not in arm.pose.bones:
+                continue
+            b = arm.data.bones[bn]
+            x = (b.tail_local - b.head_local).normalized()
+            ax = x.cross(n)
+            if ax.length < 1e-4:
+                continue
+            ang = cc[min(i, len(cc) - 1)]
+            rot_rest(arm, bn, Matrix.Rotation(math.radians(ang), 3, ax.normalized()))
 
 
 # ---------------------------------------------------------------- pose

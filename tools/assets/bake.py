@@ -20,6 +20,7 @@ def join_with_mats(objs, name):
                 groups.append(vg.name)
     bm = bmesh.new()
     dl = bm.verts.layers.deform.verify()
+    bad = set()
     for o in objs:
         me = o.data
         remap = [mats.index(m) for m in me.materials] or [0]
@@ -37,7 +38,12 @@ def join_with_mats(objs, name):
             for k in list(d.keys()):
                 del d[k]
             for g in v.groups:
+                if g.group not in names:
+                    bad.add(o.name)
+                    continue
                 d[groups.index(names[g.group])] = g.weight
+    if bad:
+        print('groupes inconnus ignorés dans :', sorted(bad))
     for o in objs:
         me = o.data
         bpy.data.objects.remove(o)

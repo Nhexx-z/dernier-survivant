@@ -34,6 +34,7 @@ class Rig {
         o.castShadow = true; o.receiveShadow = true;
         o.material = o.material.clone();
         o.material.envMapIntensity = 1;
+        o.material.side = THREE.DoubleSide; // vêtements en couches simples : l'intérieur des manches reste visible
         this.mats.push(o.material);
         o.frustumCulled = false;
       }
