@@ -126,10 +126,10 @@ node tests/e2e/mobile.mjs        # téléphone en portrait et en paysage
 
 ## Régénérer les modèles et textures
 
-Il faut le module Python `bpy` (Blender 4.2, Python 3.11), `numpy` et `pillow` :
+Il faut le module Python `bpy` (Blender 4.2, Python 3.11), `numpy`, `pillow` et `scikit-image` :
 
 ```bash
-python3.11 -m venv .blender && .blender/bin/pip install bpy==4.2.0 pillow
+python3.11 -m venv .blender && .blender/bin/pip install bpy==4.2.0 pillow scikit-image
 .blender/bin/python tools/assets/textures.py      # textures PBR → client/public/tex
 .blender/bin/python tools/assets/characters.py    # survivants → client/public/models
 .blender/bin/python tools/assets/zombies.py
