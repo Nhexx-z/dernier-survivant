@@ -27,10 +27,10 @@ export class Menus {
     $('hProfile').innerHTML = icon('user'); $('hGear').innerHTML = icon('settings');
     $('hTheme').onclick = () => { const st = this.save.settings; st.theme = this.app.themeDark ? 'light' : 'dark'; persist(this.save); this.app.applyTheme(); this.app.audio.play('click'); };
     const chev = `<span class="chev">${icon('chevron-right')}</span>`;
-    $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span><span class="keyhint">Entrée</span>`;
-    $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR<small>En ligne · classé · même écran</small></span>${chev}`;
-    $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span><span class="mt">PARAMÈTRES<small>Graphismes · son · touches</small></span>${chev}`;
-    $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span><span class="mt">CRÉDITS<small>L'équipe et tes statistiques</small></span>${chev}`;
+    $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span>`;
+    $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR</span>${chev}`;
+    $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span><span class="mt">PARAMÈTRES</span>${chev}`;
+    $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span><span class="mt">CRÉDITS</span>${chev}`;
     $('bMaps').innerHTML = icon('map') + ' Lieux';
     $('bShop').innerHTML = icon('store') + ' Boutique';
     $('bMissions').innerHTML = icon('scroll-text') + ' Missions<span class="badge" id="mBadge"></span>';
@@ -38,7 +38,7 @@ export class Menus {
     $('chPrev').innerHTML = icon('chevron-left'); $('chNext').innerHTML = icon('chevron-right');
     $('chLock').innerHTML = icon('lock');
     $('pauseBtn').innerHTML = icon('pause');
-    $('homeHint').textContent = '← → changer de survivant · Entrée jouer · manettes compatibles';
+    $('homeHint').textContent = '';
     $('bPlay').onclick = () => a.startLocal(false);
     $('bMulti').onclick = () => this.open('pMulti');
     $('bSettings').onclick = () => this.open('pSettings');
@@ -114,7 +114,7 @@ export class Menus {
   renderChar() {
     const a = this.app, s = this.save, sh = SHIPS[a.browse], owned = s.ships.includes(sh.id), sel = s.ship === sh.id;
     $('chName').innerHTML = `<i style="background:${sh.color}"></i>${esc(sh.name)}<span class="count">${s.ships.length}/${SHIPS.length}</span>`;
-    $('chDesc').textContent = sh.desc;
+    $('chDesc').textContent = '';
     // Jauges : vie et vitesse comparées aux autres survivants
     const hpV = 100 + sh.hp, hpMax = 100 + Math.max(...SHIPS.map(x => x.hp)), spV = sh.spd, spMin = Math.min(...SHIPS.map(x => x.spd)), spMax = Math.max(...SHIPS.map(x => x.spd));
     const bar = (label, frac, val, col) => `<div class="cstat"><span>${label}</span><span class="bar"><i style="width:${Math.round(frac * 100)}%;background:${col}"></i></span><b>${val}</b></div>`;
@@ -155,7 +155,7 @@ export class Menus {
   mapUnlocked(m) { const s = this.save; return !m.need || s.maps.includes(m.id) || (s.mapBest[m.need.map] || 0) >= m.need.t; }
   renderMaps() {
     const s = this.save, P = this.panel('pMaps');
-    P.innerHTML = this.head('LIEUX', 'map') + `<p class="sub">Plus c'est dangereux, plus ça rapporte de pièces. Ton record dans un lieu débloque le suivant.</p><div class="grid" id="mapGrid" style="margin-top:14px"></div>
+    P.innerHTML = this.head('LIEUX', 'map') + `<div class="grid" id="mapGrid"></div>
       <div class="btns"><button class="btn primary big" id="bGo">${icon('play')} JOUER</button></div>`;
     const g = $('mapGrid');
     for (const m of MAPS) {
@@ -163,7 +163,7 @@ export class Menus {
       const b = document.createElement('button');
       b.className = 'tile' + (sel ? ' sel' : '') + (un ? '' : ' locked');
       const st = un ? (sel ? icon('check') + ' Choisi' : 'Choisir') : `${icon('lock')} Survis ${fmtTime(m.need.t)} en ${mapById(m.need.map).name}<br>ou ${m.cost} ${icon('coin')}`;
-      b.innerHTML = `<span class="ti">${icon(m.icon)}</span><b>${m.name}</b><small>${m.desc}</small><span class="mult">Pièces ×${String(m.mult).replace('.', ',')}${un && s.mapBest[m.id] ? ' · record ' + fmtTime(s.mapBest[m.id]) : ''}</span><span class="st">${st}</span>`;
+      b.innerHTML = `<span class="ti">${icon(m.icon)}</span><b>${m.name}</b><span class="mult">Pièces ×${String(m.mult).replace('.', ',')}${un && s.mapBest[m.id] ? ' · record ' + fmtTime(s.mapBest[m.id]) : ''}</span><span class="st">${st}</span>`;
       b.onclick = () => {
         if (un) { s.map = m.id; persist(s); this.app.audio.play('click'); this.renderMaps(); this.refreshHome(); }
         else if (s.coins >= m.cost) { s.coins -= m.cost; s.maps.push(m.id); s.map = m.id; persist(s); this.app.audio.play('buy'); this.toast(m.name + ' débloqué !', 'lock-open', 'ok'); this.renderMaps(); this.refreshHome(); }
@@ -182,9 +182,8 @@ export class Menus {
     if (st === 'unavailable' && this.multiTab === 'online') {
       P.innerHTML = this.head('MULTIJOUEUR', 'users') + `
         <div class="tabs"><button class="tab on" data-t="online">${icon('globe')} En ligne</button><button class="tab" data-t="local">${icon('gamepad-2')} Même écran</button></div>
-        <div class="mcard" style="align-items:center;text-align:center"><h3>${icon('wifi-off')} Multijoueur en ligne bientôt disponible</h3>
-        <p>Cette version du site est hébergée sur GitHub Pages, qui ne peut héberger que des pages statiques. Le serveur multijoueur (parties en ligne, mode classé, comptes, classement) doit être déployé séparément ; il sera relié à ce site dès qu'il sera en ligne.</p>
-        <p>En attendant, le <b>solo</b> et la <b>coop à 2 sur le même écran</b> fonctionnent entièrement.</p>
+        <div class="mcard" style="align-items:center;text-align:center"><h3>${icon('wifi-off')} Bientôt disponible</h3>
+        
         <div class="btns" style="margin-top:6px"><button class="btn primary" id="goLocal">${icon('users')} Coop sur le même écran</button><button class="btn" id="goSolo">${icon('play')} Jouer en solo</button></div></div>`;
       for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.multiTab = t.dataset.t; this.renderMulti(); };
       $('goLocal').onclick = () => { this.multiTab = 'local'; this.renderMulti(); };
@@ -208,15 +207,13 @@ export class Menus {
       const pads = a.input.pads.length, ok = !a.input.touch || pads >= 1;
       body.innerHTML = `<div class="mgrid"><div class="mcard">
         <h3>${icon('users')} Coop à 2 sur le même écran</h3>
-        <p>Survivez ensemble ! Si l'un de vous tombe, il revient au bout de 10 secondes tant que l'autre tient bon. Chacun choisit ses propres améliorations.</p>
         <div class="list">
           <div class="pl"><span class="dot" style="background:${PLAYER_COLORS[0]}"></span><span class="nm">J1 · ${esc(s1.name)}</span><span class="muted kbd-only">${keyLabel(s.settings.keys.up[0])}${keyLabel(s.settings.keys.left[0])}${keyLabel(s.settings.keys.down[0])}${keyLabel(s.settings.keys.right[0])} + ${keyLabel(s.settings.keys.dash[0])}</span></div>
           <div class="pl"><span class="dot" style="background:${PLAYER_COLORS[1]}"></span><span class="nm">J2 ·
             <button class="arrow sm" id="p2Prev" aria-label="Précédent">${icon('chevron-left')}</button>${esc(s2.name)}<button class="arrow sm" id="p2Next" aria-label="Suivant">${icon('chevron-right')}</button></span>
             <span class="muted kbd-only">Flèches + ${keyLabel(s.settings.keys.p2dash[0])}</span></div>
         </div>
-        <p>${icon('gamepad-2')} Manettes : ${pads ? pads + ' détectée' + (pads > 1 ? 's' : '') + (pads === 1 ? ' (elle contrôle le J2)' : ' (une par joueur)') : 'aucune détectée — branche-en une et appuie sur un bouton'}.</p>
-        ${ok ? '' : `<p style="color:#b3202d">Sur téléphone, il faut une manette pour le J2.</p>`}
+        ${ok ? '' : `<p style="color:#b3202d">Manette requise pour le J2.</p>`}
         <button class="btn primary big" id="bCoop" ${ok ? '' : 'disabled'}>${icon('play')} JOUER À 2</button>
       </div></div>`;
       const cyc = d => { const i = own.indexOf(s2); s.ship2 = own[(i + d + own.length) % own.length].id; persist(s); a.audio.play('click'); this.renderMulti(); };
@@ -230,14 +227,13 @@ export class Menus {
         ${N.queue ? `<div class="mcard" style="margin-bottom:14px;align-items:center;text-align:center"><h3>${icon('loader-circle', 'spin')} Recherche de joueurs · ${N.queue.mode === 'versus' ? 'Classé' : 'Coop'}</h3><p>Temps d'attente : <b id="qTime">0:00</b> · ${N.queue.size || 1} joueur(s) dans la file${N.queue.mode === 'versus' ? ' · adversaires de niveau proche' : ''}</p><button class="btn" id="qCancel">${icon('x')} Annuler</button></div>` : ''}
         <div class="mgrid">
           <div class="mcard"><h3>${icon('swords')} Classé · Dernier Survivant</h3>
-            <p>De 2 à 8 joueurs dans la même arène, face aux mêmes hordes. Tes victimes remplissent ta jauge de malédiction : une meute maudite part vers le rival en tête. Le dernier debout gagne. Adversaires de niveau proche, classement mondial.</p>
-            <button class="btn primary" id="qVersus" ${st !== 'online' || N.queue ? 'disabled' : ''}>${icon('target')} Trouver une partie classée</button>
-            ${acc ? '' : '<p style="font-size:12.5px">Un compte est nécessaire pour le classement.</p>'}</div>
+            <p>2 à 8 joueurs · le dernier debout gagne.</p>
+            <button class="btn primary" id="qVersus" ${st !== 'online' || N.queue ? 'disabled' : ''}>${icon('target')} Trouver une partie classée</button></div>
           <div class="mcard"><h3>${icon('users')} Coop en ligne</h3>
-            <p>Jusqu'à 4 survivants contre les hordes, chacun depuis son ordinateur. Si un coéquipier tombe, il revient au bout de 10 secondes tant que l'équipe tient bon.</p>
+            <p>Jusqu'à 4 joueurs.</p>
             <button class="btn primary" id="qCoop" ${st !== 'online' || N.queue ? 'disabled' : ''}>${icon('play')} Partie rapide</button></div>
           <div class="mcard"><h3>${icon('door-open')} Salon privé</h3>
-            <p>Crée un salon et partage le code avec tes amis, ou rejoins le salon d'un ami.</p>
+            
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn small" id="cCoop" ${st !== 'online' ? 'disabled' : ''}>${icon('plus')} Coop</button>
               <button class="btn small" id="cVersus" ${st !== 'online' ? 'disabled' : ''}>${icon('plus')} Affrontement</button></div>
@@ -282,7 +278,7 @@ export class Menus {
         ${host ? `<button class="btn primary big" id="lStart" ${R.players.length >= minP && allReady ? '' : 'disabled'}>${icon('play')} LANCER</button>` : `<button class="btn ${meP && meP.ready ? '' : 'primary'} big" id="lReady">${meP && meP.ready ? icon('x') + ' Pas prêt' : icon('check') + ' Je suis prêt'}</button>`}
         <button class="btn" id="lLeave">${icon('log-out')} Quitter</button></div>
         ${host && R.mode === 'versus' && R.players.length < 2 ? '<p class="tip">Il faut au moins 2 joueurs pour un affrontement.</p>' : ''}
-        ${host && !allReady ? '<p class="muted center" style="margin-top:8px">En attente que tout le monde soit prêt…</p>' : ''}`}`;
+        `}`;
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
     on('lCopy', () => { navigator.clipboard && navigator.clipboard.writeText(link).then(() => this.toast('Lien copié : envoie-le à tes amis !', 'copy', 'ok'), () => this.toast('Code du salon : ' + R.code, 'info')); });
     on('lStart', () => N.startRoom());
@@ -295,17 +291,15 @@ export class Menus {
   renderAccount() {
     const a = this.app, N = a.net, P = this.panel('pAccount'), acc = N.account;
     if (N.status === 'unavailable') {
-      P.innerHTML = this.head('COMPTE', 'user') + `<p class="sub">Les comptes servent au mode classé en ligne. Ils seront disponibles dès que le serveur multijoueur sera déployé. Ta progression solo est enregistrée dans ce navigateur.</p>`;
+      P.innerHTML = this.head('COMPTE', 'user') + `<p class="sub">Bientôt disponible.</p>`;
       this.wireClose('pAccount');
       return;
     }
     if (!acc) {
       P.innerHTML = this.head('COMPTE', 'user') + `
-        <p class="sub">Un compte gratuit enregistre ton classement, tes statistiques et ton historique de parties classées. Pas d'e-mail demandé.</p>
         <div class="tabs" style="margin-top:12px"><button class="tab ${this.accTab !== 'reg' ? 'on' : ''}" data-t="log">${icon('log-in')} Connexion</button><button class="tab ${this.accTab === 'reg' ? 'on' : ''}" data-t="reg">${icon('plus')} Créer un compte</button></div>
         <label class="srow"><span>${icon('user')} Pseudo</span><input type="text" id="aName" maxlength="16" autocomplete="username" spellcheck="false" value="${esc(sanitizeName(this.save.name))}"></label>
         <label class="srow"><span>${icon('lock')} Mot de passe</span><input type="text" id="aPass" maxlength="72" autocomplete="${this.accTab === 'reg' ? 'new-password' : 'current-password'}" style="-webkit-text-security:disc"></label>
-        <p class="muted" style="font-size:13px;margin-top:8px">${this.accTab === 'reg' ? 'Pseudo : 3 à 16 caractères (lettres, chiffres, espace, - _). Mot de passe : 8 caractères minimum.' : ''}</p>
         <p id="aErr" style="color:#b3202d;font-weight:700;min-height:1.2em;margin-top:6px"></p>
         <div class="btns"><button class="btn primary big" id="aGo">${this.accTab === 'reg' ? icon('plus') + ' Créer mon compte' : icon('log-in') + ' Se connecter'}</button></div>
         <p class="muted center" style="margin-top:12px;font-size:13px">${N.status === 'online' ? '' : 'Le serveur est injoignable pour le moment.'}</p>`;
@@ -353,7 +347,6 @@ export class Menus {
       <div class="srow"><span>${icon('book-open')} Tutoriel</span><button class="btn small" id="setTuto">Le revoir</button></div>`;
     else if (T === 'gfx') body = `
       <div class="srow"><span>${icon('monitor')} Qualité</span><div class="seg" id="setQ">${[['auto', 'Auto'], ['low', 'Basse'], ['medium', 'Moyenne'], ['high', 'Haute'], ['ultra', 'Ultra']].map(([v, l]) => `<button data-v="${v}" class="${st.quality === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <p class="muted" style="font-size:13px;margin:6px 4px">Qualité actuelle : <b>${a.core.q.label}</b>. « Auto » baisse la qualité si le jeu passe sous 50 images par seconde.</p>
       <div class="srow"><span>${icon('moon')} Thème de l'interface</span><div class="seg" id="setTheme">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-v="${v}" class="${(st.theme || 'auto') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="srow"><span>${icon('expand')} Taille de l'interface</span><span style="display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end"><input type="range" id="setUi" min="75" max="150" step="5" value="${Math.round(st.uiScale * 100)}"><span class="vv">${Math.round(st.uiScale * 100)} %</span></span></div>
       ${tog('fps', 'Afficher les FPS', 'gauge')}
@@ -363,13 +356,12 @@ export class Menus {
       const rows = [['up', 'Haut'], ['down', 'Bas'], ['left', 'Gauche'], ['right', 'Droite'], ['dash', 'Roulade'], ['nova', 'Méga-Bombe'], ['over', 'Rage'], ['hole', 'Tornade'], ['pause', 'Pause']];
       const rows2 = [['p2up', 'Haut'], ['p2down', 'Bas'], ['p2left', 'Gauche'], ['p2right', 'Droite'], ['p2dash', 'Roulade'], ['p2nova', 'Méga-Bombe'], ['p2over', 'Rage'], ['p2hole', 'Tornade']];
       const kb = (k, l) => `<div class="srow"><span>${l}</span><span style="display:flex;gap:6px">${[0, 1].map(i => `<button class="keybtn" data-key="${k}" data-i="${i}">${esc(keyLabel(st.keys[k][i]))}</button>`).join('')}</span></div>`;
-      body = `<p class="muted" style="font-size:13px">Clique sur une touche puis appuie sur la nouvelle. Échap pour annuler.</p>
+      body = `
         <div class="stitle">Joueur 1</div>${rows.map(([k, l]) => kb(k, l)).join('')}
         <div class="stitle">Joueur 2 (coop même écran)</div>${rows2.map(([k, l]) => kb(k, l)).join('')}
         <div class="stitle">${icon('gamepad-2')} Manette</div><p class="muted" style="font-size:13px">Stick gauche : bouger · stick droit : viser · A : roulade · B : Méga-Bombe · X : rage · Y : tornade · Start : pause</p>
         <div class="btns"><button class="btn small" id="keyReset">${icon('refresh-cw')} Touches par défaut</button></div>`;
-    } else body = `<p class="sub">Ta progression solo est enregistrée dans ce navigateur. Ton classement en ligne est enregistré sur le serveur, dans ton compte.</p>
-      <div class="btns"><button class="btn danger" id="bReset">${icon('triangle-alert')} Effacer la sauvegarde locale</button></div>`;
+    } else body = `<div class="btns"><button class="btn danger" id="bReset">${icon('triangle-alert')} Effacer la sauvegarde locale</button></div>`;
     P.innerHTML = this.head('PARAMÈTRES', 'settings') + `<div class="tabs">${[['jeu', 'Jeu', 'gamepad-2'], ['gfx', 'Graphismes', 'monitor'], ['son', 'Son', 'volume-2'], ['ctrl', 'Contrôles', 'keyboard'], ['data', 'Données', 'info']].map(([k, l, ic]) => `<button class="tab ${T === k ? 'on' : ''}" data-t="${k}">${icon(ic)} ${l}</button>`).join('')}</div>${body}`;
     for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.settingsTab = t.dataset.t; a.audio.play('click'); this.renderSettings(); };
     const save = () => persist(s);
@@ -436,20 +428,20 @@ export class Menus {
     const s = this.save, P = this.panel('pMissions');
     let rew = '';
     for (let l = s.alvl + 1; l <= s.alvl + 4; l++) { const r = levelReward(l); rew += `<div class="stat" ${l === s.alvl + 1 ? 'style="box-shadow:0 0 0 3px #ffb300"' : ''}><div class="v"><span class="shield sm">${l}</span></div><div class="l" style="display:flex;gap:6px;justify-content:center;margin-top:4px">+${r.gems} ${icon('gem')} +${r.coins} ${icon('coin')}</div></div>`; }
-    P.innerHTML = this.head('MISSIONS', 'scroll-text') + `<p class="sub">Chaque mission réussie rapporte des pièces et une gemme.</p><div class="list" style="margin-top:12px">${this.missionsHTML(false)}</div>
+    P.innerHTML = this.head('MISSIONS', 'scroll-text') + `<div class="list">${this.missionsHTML(false)}</div>
       <div class="stitle">${icon('shield')} Prochains niveaux de compte</div><div class="stats">${rew}</div>
-      <p class="tip">${icon('flame')} Série de connexion : ${s.streak || 1} jour${(s.streak || 1) > 1 ? 's' : ''}. Reviens demain pour ton cadeau !</p>`;
+      <p class="tip">${icon('flame')} Série : ${s.streak || 1} jour${(s.streak || 1) > 1 ? 's' : ''}</p>`;
     this.wireClose('pMissions');
   }
 
   /* ---------- Boutique ---------- */
   renderShop() {
     const s = this.save, P = this.panel('pShop');
-    P.innerHTML = this.head('BOUTIQUE', 'store') + `<p class="sub">Bonus permanents pour le solo et la coop. <b style="color:#c98a00">${icon('coin')} ${s.coins}</b> · <b style="color:#8a4fff">${icon('gem')} ${s.gems}</b></p><div class="list" id="shopList" style="margin-top:12px"></div>`;
+    P.innerHTML = this.head('BOUTIQUE', 'store') + `<p class="sub"><b style="color:#c98a00">${icon('coin')} ${s.coins}</b> · <b style="color:#8a4fff">${icon('gem')} ${s.gems}</b></p><div class="list" id="shopList" style="margin-top:12px"></div>`;
     const list = $('shopList');
     const ex = document.createElement('div');
     ex.className = 'row gemrow'; ex.id = 'gemRow';
-    ex.innerHTML = `<span class="ri">${icon('gem')}</span><div class="rb"><div class="rt">Échange de gemmes</div><div class="rd">3 gemmes contre 500 pièces · pour débloquer Rex, Lina ou revivre</div></div>`;
+    ex.innerHTML = `<span class="ri">${icon('gem')}</span><div class="rb"><div class="rt">Échange de gemmes</div><div class="rd">3 gemmes pour 500 pièces</div></div>`;
     const gb = document.createElement('button'); gb.className = 'btn small accent buy'; gb.innerHTML = '500 ' + icon('coin'); gb.disabled = s.coins < 500;
     gb.onclick = () => { if (s.coins < 500) return; s.coins -= 500; s.gems += 3; persist(s); this.app.audio.play('chest'); this.toast('+3 gemmes !', 'gem', 'gem'); this.renderShop(); this.refreshHome(); };
     ex.appendChild(gb); list.appendChild(ex);
@@ -500,7 +492,6 @@ export class Menus {
     if (p.opts.some(o => o.rar)) setTimeout(() => a.audio.play('rare'), 150);
     const who = a.coop ? `<span class="rank" style="background:${p.color}">${p.id ? 'J2' : 'J1'}</span> ` : '';
     P.innerHTML = `<div class="ptitle"><h2>${who}${p.optsFromChest ? 'RAVITAILLEMENT' : 'NIVEAU ' + p.lvl}</h2></div>
-      <p class="sub">${a.input.touch ? 'Touche une amélioration' : a.input.pads.length ? 'Croix ◀ ▶ puis A · Y pour relancer' : 'Choisis une amélioration (touches 1, 2, 3)'}</p>
       <div class="cards" id="cards"></div>
       <div class="center"><button class="btn small" id="bReroll" ${p.rerolls > 0 ? '' : 'disabled'}>${icon('dice-5')} Relancer (${p.rerolls})</button></div>`;
     const cards = $('cards');
@@ -554,11 +545,11 @@ export class Menus {
     const slots = [];
     for (let i = 0; i < MAX_WEAPONS; i++) {
       const id = weapons[i];
-      if (!id) { slots.push(`<div class="wslot empty"><span class="wi">${icon('plus')}</span><div><b>Emplacement libre</b><small>Une nouvelle arme apparaîtra dans tes choix</small></div></div>`); continue; }
+      if (!id) { slots.push(`<div class="wslot empty"><span class="wi">${icon('plus')}</span><div><b>Libre</b></div></div>`); continue; }
       const u = UPG[id], l = p.up[id], evo = p.evo[id], ev = EVOS[id];
       const hint = evo ? `<small class="evo-ok">${icon('sparkles')} Évolution : ${ev.info}</small>`
         : l >= u.max ? `<small>${(p.up[ev.need] || 0) > 0 ? icon('sparkles') + ' Évolution au prochain niveau' : 'Évolue avec ' + UPG[ev.need].name}</small>`
-        : `<small>${u.info}</small>`;
+        : '';
       slots.push(`<div class="wslot ${evo ? 'evo' : l >= u.max ? 'max' : ''}"><span class="wi">${icon(u.icon)}</span><div class="wb"><b>${evo ? ev.name : u.name}${evo ? ' <span class="rar evo">ÉVOLUÉE</span>' : l >= u.max ? ' <span class="rar epic">MAX</span>' : ''}</b>${pips(l, u.max)}${hint}</div></div>`);
     }
     const passives = UPGS.filter(u => !u.weapon && p.up[u.id]);
@@ -580,7 +571,7 @@ export class Menus {
             ${!online ? `<div>${icon('trophy')} Record ${esc(view.map.name)}<b>${fmtTime(this.save.mapBest[view.map.id] || 0)}</b></div>` : ''}
             ${!online && view.t < 420 ? `<div>${icon('moon')} Nuit sanglante<b>${fmtTime(420 - view.t)}</b></div>` : ''}
           </div>
-          ${online ? `<p class="pz-note">${icon('info')} La partie continue en ligne pendant que ce menu est ouvert.</p>` : ''}
+          ${online ? `<p class="pz-note">${icon('info')} La partie continue.</p>` : ''}
           <div class="pz-btns">
             <button class="btn primary big" id="bResume">${icon('play')} REPRENDRE</button>
             <button class="btn" id="bPSet">${icon('settings')} Paramètres</button>
@@ -592,7 +583,7 @@ export class Menus {
           <div class="stitle">${icon('swords')} Armes · ${weapons.length}/${MAX_WEAPONS}</div>
           <div class="wslots">${slots.join('')}</div>
           <div class="stitle">${icon('sparkles')} Bonus</div>
-          <div class="pchips">${passives.length ? passives.map(u => `<span class="pchip">${icon(u.icon)}<b>${u.name}</b>${pips(p.up[u.id], u.max)}</span>`).join('') : '<span class="muted">Aucun bonus pour l\'instant : ils apparaissent dans les choix de niveau.</span>'}</div>
+          <div class="pchips">${passives.length ? passives.map(u => `<span class="pchip">${icon(u.icon)}<b>${u.name}</b>${pips(p.up[u.id], u.max)}</span>`).join('') : '<span class="muted">—</span>'}</div>
           ${online ? '' : `<div class="stitle">${icon('scroll-text')} Missions</div><div class="list">${this.missionsHTML(true)}</div>`}
         </div>
       </div>`;
@@ -609,10 +600,9 @@ export class Menus {
   openRevive() {
     const a = this.app, s = this.save, P = this.panel('pRevive');
     P.innerHTML = `<div class="ptitle"><h2>TU T'ES FAIT MORDRE !</h2></div>
-      <p class="sub">Une seconde chance ? Tu reviens avec 60 % de vie et une explosion repousse tous les zombies.</p>
+      
       <div class="btns"><button class="btn primary big" id="rvC" ${s.coins >= REVIVE_COST ? '' : 'disabled'}>${icon('heart')} Revivre · ${REVIVE_COST} ${icon('coin')}</button>
       <button class="btn accent big" id="rvG" ${s.gems >= REVIVE_GEMS ? '' : 'disabled'}>${icon('heart')} Revivre · ${REVIVE_GEMS} ${icon('gem')}</button></div>
-      <p class="muted center" style="margin-top:10px">Tu as ${s.coins} pièces et ${s.gems} gemmes.</p>
       <div class="btns"><button class="btn" id="rvNo">Abandonner</button></div>`;
     const go = gems => {
       if (gems) { if (s.gems < REVIVE_GEMS) return; s.gems -= REVIVE_GEMS; } else { if (s.coins < REVIVE_COST) return; s.coins -= REVIVE_COST; }

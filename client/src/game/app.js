@@ -91,7 +91,7 @@ export class App {
       persist(this.save);
       this.menus.refreshHome();
       this.setState('menu', 'home');
-      if (daily) setTimeout(() => this.menus.toast(`Bonus du jour : +${daily.coins} pièces et +${daily.gems} gemme${daily.gems > 1 ? 's' : ''} (série de ${daily.streak} jour${daily.streak > 1 ? 's' : ''})`, 'gift', 'gem'), 900);
+      if (daily) setTimeout(() => this.menus.toast(`+${daily.coins} pièces · +${daily.gems} gemme${daily.gems > 1 ? 's' : ''}`, 'gift', 'gem'), 900);
       this.last = performance.now();
       requestAnimationFrame(t => this.frame(t));
       setTimeout(() => document.getElementById('loading').classList.add('done'), 150);
@@ -159,7 +159,7 @@ export class App {
     if (i < order.length - 1) {
       this.core.setQuality(order[i + 1], true);
       this.grass.setMap(this.currentMap().id, this.core.q.grass);
-      this.menus.toast('Qualité graphique ajustée automatiquement : ' + this.core.q.label, 'monitor', 'info');
+      this.menus.toast('Qualité : ' + this.core.q.label, 'monitor', 'info');
     }
   }
   currentMap() { return this.session ? this.session.view.map : mapById(this.save.map); }
@@ -328,7 +328,7 @@ export class App {
     const K = this.save.settings.keys;
     const steps = [
       { text: this.input.touch ? 'Glisse ton pouce pour te déplacer' : `Déplace-toi avec ${keyLabel(K.up[0])} ${keyLabel(K.left[0])} ${keyLabel(K.down[0])} ${keyLabel(K.right[0])} ou les flèches`, done: () => T.moved > 1.2 },
-      { text: 'Ton survivant tire tout seul sur le zombie le plus proche', sub: this.input.touch ? '' : 'Astuce : active la visée à la souris dans les paramètres', done: () => T.t > 5 },
+      { text: 'Ton survivant tire tout seul', done: () => T.t > 4 },
       { text: 'Ramasse les cristaux pour monter de niveau', done: () => me.lvl >= 2 && !me.opts },
       { text: this.input.touch ? 'Touche le bouton bleu pour faire une roulade' : `${keyLabel(K.dash[0])} : roulade pour esquiver`, done: () => T.dashed },
     ];
@@ -366,23 +366,23 @@ export class App {
       case 'tornado': if (mine) { A.play('tornado'); this.showBanner('TORNADE', 'a-tornado', '#c9a6ff', 1.1); } break;
       case 'deny': if (mine) A.play('deny'); break;
       case 'lvl': if (mine) { this.lvlFx = 1; } break;
-      case 'combo': if (mine) { A.play('combo'); this.showBanner('COMBO ×' + e.n, 'flame', '#ffcb3d', 1.5, '+25 % d\'expérience'); } break;
+      case 'combo': if (mine) { A.play('combo'); this.showBanner('COMBO ×' + e.n, 'flame', '#ffcb3d', 1.5); } break;
       case 'multi': if (mine) A.play('combo'); break;
       case 'evo': if (mine) { A.play('evo'); this.showBanner('ÉVOLUTION !', 'sparkles', '#ff8a3d', 2.4); } break;
-      case 'blood': A.play('boss'); this.showBanner('NUIT SANGLANTE', 'moon', '#ff4f5e', 3, 'Les zombies se renforcent chaque minute'); break;
+      case 'blood': A.play('boss'); this.showBanner('NUIT SANGLANTE', 'moon', '#ff4f5e', 3); break;
       case 'horde': A.play('horde'); this.showBanner('LA HORDE ARRIVE', 'triangle-alert', '#ffcb3d', 2); break;
       case 'boss': A.play('boss'); this.showBanner('UN MASTODONTE APPROCHE', 'boss', '#ff6b6b', 2.8); this.input.vibrate([80, 60, 80], this.save.settings.vib); break;
       case 'banner': this.showBanner(e.text, 'trophy', '#ffcb3d', 2.2); break;
       case 'spit': A.play('spit', 0, pos); break;
       case 'down': {
         const p = view.playerById(e.pid);
-        this.showBanner((mine ? 'TU ES À TERRE' : (p ? p.name : 'Un coéquipier') + ' EST À TERRE'), 'heart-pulse', '#ff8a8a', 2, 'Retour dans 10 s si l\'équipe tient bon');
+        this.showBanner((mine ? 'TU ES À TERRE' : (p ? p.name : 'Un coéquipier') + ' EST À TERRE'), 'heart-pulse', '#ff8a8a', 2, 'Retour dans 10 s');
         break;
       }
       case 'up': { const p = view.playerById(e.pid); this.menus.toast((p ? p.name : 'Un coéquipier') + ' est de retour !', 'heart', 'ok'); A.play('heal'); break; }
       case 'dead': {
         const p = view.playerById(e.pid);
-        if (mine) { A.play('gameover'); this.showBanner('ÉLIMINÉ · ' + e.place + (e.place === 1 ? 'er' : 'e'), 'skull', '#ff6b6b', 3, 'Tu regardes la suite de la partie'); }
+        if (mine) { A.play('gameover'); this.showBanner('ÉLIMINÉ · ' + e.place + (e.place === 1 ? 'er' : 'e'), 'skull', '#ff6b6b', 3, ''); }
         else this.menus.toast(`${p ? p.name : 'Un joueur'} est éliminé (${e.place}${e.place === 1 ? 'er' : 'e'})`, 'skull', 'bad');
         break;
       }
