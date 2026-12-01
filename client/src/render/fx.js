@@ -30,7 +30,7 @@ function splatTex(col, seed) {
   g.fill();
   for (let i = 0; i < 8; i++) { const a = r.next() * TAU, d = 44 + r.next() * 14; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 3 + r.next() * 5, 0, TAU); g.fill(); }
   g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.ellipse(-8, -10, 10, 6, -0.5, 0, TAU); g.fill();
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const F_Y = new THREE.Color(0.95, 0.72, 0.22), F_O = new THREE.Color(0.95, 0.42, 0.06), F_R = new THREE.Color(0.8, 0.16, 0.04), F_S = new THREE.Color(0.3, 0.27, 0.28);
 const FC = new THREE.Color();

@@ -13,7 +13,7 @@ export const MAP_PROPS = {
 // Rayon de collision de chaque type (0 = on passe à travers : buissons, fougères…)
 export const SOLID = {
   rock: 17, sandrock: 19, stump: 11, crate: 14, grave: 11, barrel: 11, tree: 11, pine: 10, deadtree: 9, log: 13,
-  cactus: 9, cross: 6, coffin: 14, pumpkin: 9, lamp: 5, hydrant: 7, trash: 10, dumpster: 24, car: 18, carB: 18, carC: 18,
+  cactus: 9, cross: 6, coffin: 14, pumpkin: 9, lamp: 5, hydrant: 7, trash: 10, dumpster: 24, car: 24, carB: 24, carC: 24,
 };
 export const LIGHTS = { lamp: 1, pumpkin: 0.7 };
 

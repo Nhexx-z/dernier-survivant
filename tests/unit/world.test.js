@@ -100,3 +100,37 @@ test('chaque lieu se simule sans erreur', () => {
     assert.ok(w.t > 0);
   }
 });
+
+test('progression sans fin : améliorations illimitées quand tout est au maximum', async () => {
+  const { World } = await import('../../shared/world.js');
+  const { UPGS, INFINITE } = await import('../../shared/data.js');
+  const w = new World({ seed: 5, map: 'prairie', mode: 'solo', players: [{ id: 0, ship: 'nova', perm: {} }] });
+  const p = w.players[0];
+  for (const u of UPGS) p.up[u.id] = u.max;
+  for (const k in p.evo) p.evo[k] = true;
+  for (const w2 of ['blaster', 'shotgun', 'flame', 'rocket', 'orbit', 'nova', 'bolt']) p.evo[w2] = true;
+  const ids = new Set(INFINITE.map(x => x.id));
+  const before = w.stats(p).dmg;
+  for (let k = 0; k < 40; k++) {
+    const opts = w.rollOptions(p);
+    assert.equal(opts.length, 3);
+    assert.ok(opts.every(o => o.kind === 'inf' && ids.has(o.id)), JSON.stringify(opts));
+    p.opts = opts;
+    const i = opts.findIndex(o => o.id === 'xdmg');
+    w.choose(p.id, i >= 0 ? i : 0);
+  }
+  assert.ok(w.stats(p).dmg > before, 'les dégâts continuent de monter');
+});
+
+test('bonus permanents au-delà du maximum : effet réduit, plafonds respectés, ignorés en classé', async () => {
+  const { sanitizePerm } = await import('../../shared/world.js');
+  const { permEff, permCost, PERMS } = await import('../../shared/data.js');
+  assert.equal(permEff('dmg', 10), 10);
+  assert.equal(permEff('dmg', 14), 12);
+  assert.ok(permEff('spd', 50) <= 8);
+  assert.ok(permEff('ultcd', 99) <= 7.5);
+  assert.equal(sanitizePerm({ dmg: 14 }, true).dmg, 10);
+  assert.equal(sanitizePerm({ dmg: 14 }).dmg, 12);
+  const P = PERMS.find(x => x.id === 'dmg');
+  assert.ok(permCost(P, 11) > permCost(P, 10) && isFinite(permCost(P, 200)));
+});

@@ -6,3 +6,7 @@ data/
 test-results/
 tests/e2e/out/
 .DS_Store
+__pycache__/
+*.pyc
+.blender/
+*.tmp.glb

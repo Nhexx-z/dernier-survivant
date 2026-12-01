@@ -13,6 +13,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const errors = [], notFound = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+
+// Rendu logiciel (sans GPU) : qualité basse pour garder le test fluide
+await ctx.addInitScript(() => { try { const k = 'dernier-survivant-save-v2'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.settings = Object.assign(s.settings || {}, { quality: 'low' }); localStorage.setItem(k, JSON.stringify(s)); } catch (e) { /* rien */ } });
 await ctx.route('https://nhexx-z.github.io/**', async route => {
   const u = new URL(route.request().url());
   if (!u.pathname.startsWith('/dernier-survivant/')) { notFound.push(u.pathname); return route.fulfill({ status: 404, body: 'Not found' }); }

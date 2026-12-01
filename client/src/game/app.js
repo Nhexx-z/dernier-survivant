@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { Core } from '../render/core.js';
 import { Ground, Grass } from '../render/ground.js';
-import { Props } from '../render/props.js';
-import { Zombies } from '../render/zombies.js';
-import { Survivor } from '../render/survivor.js';
+import { Props, preloadProps } from '../render/props.js';
+import { Zombies, preloadZombies } from '../render/zombies.js';
+import { Survivor, preloadSurvivor } from '../render/survivor.js';
 import { Fx } from '../render/fx.js';
 import { Hud } from '../ui/hud.js';
 import { Menus } from '../ui/menus.js';
@@ -61,6 +61,9 @@ export class App {
       this.fx = new Fx(this.core);
       this.survivors = [new Survivor(this.core.scene)];
       this.buildShowcase();
+      this.setLoad(0.55, 'Chargement des modèles…');
+      const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+      await wait(Promise.all([preloadSurvivor(this.save.ship || 'nova'), preloadZombies(), preloadProps(), this.ground.preload(this.currentMap().id)]), 25000);
       this.setLoad(0.62); await tick();
       this.hud = new Hud(document.getElementById('hud'));
       this.audio = new Audio(this.save.settings);
@@ -146,6 +149,7 @@ export class App {
     this.perf.level = 0; this.perf.t = 0; this.perf.n = 0;
     this.core.setQuality(id, true);
     this.grass.setMap(this.currentMap().id, this.core.q.grass);
+    this.zombies.setShadows(this.core.q.shadows >= 4096);
   }
   // Qualité automatique : si le PC peine (< 50 FPS pendant 4 s), on descend d'un cran
   perfCheck(raw) {
@@ -476,11 +480,11 @@ export class App {
       core.camera.lookAt(core.camT.x + sx, 0, core.camT.z + sz);
       night = nightAt(view.map, view.t);
       this.ground.update(); this.grass.update(ts);
-      this.props.update(null);
+      this.props.update(null, ts);
       core.setAtmosphere(map.id, night, ts);
       this.props.updateLights(night, core.camT.x, core.camT.z);
       this.updateLights(night, me);
-      this.zombies.update(view.enemies, this.fx.corpses, ts);
+      this.zombies.update(view.enemies, this.fx.corpses, ts, view.players);
       // Survivants
       while (this.survivors.length < view.players.length) this.survivors.push(new Survivor(core.scene));
       this.survivors.forEach((sv, i) => {
@@ -492,11 +496,11 @@ export class App {
       });
       this.fx.render(view, ts);
     } else {
-      night = nightAt(map, 0);
+      night = Math.max(nightAt(map, 0), 0.68);
       this.menuCamera(ts, dt);
       this.ground.update(); this.grass.update(ts);
       const SH = this.show;
-      this.props.update(pr => pr.y > SH.z - 90 && Math.abs(pr.x - SH.x) < 260);
+      this.props.update(pr => pr.y > SH.z - 90 && Math.abs(pr.x - SH.x) < 260, ts);
       core.setAtmosphere(map.id, night, ts);
       this.props.updateLights(night, SH.x, SH.z);
       this.updateLights(night, null);
@@ -514,32 +518,102 @@ export class App {
       core.flash.position.set(me.x, 70, me.y);
       core.flash.target.position.set(me.x + Math.cos(me.aim) * 320, 0, me.y + Math.sin(me.aim) * 320);
       core.flash.intensity = night * 2.6;
-      core.fill.position.set(me.x, 55, me.y); core.fill.intensity = night * 1.1;
+      core.fill.position.set(me.x, 55, me.y); core.fill.color.setHex(0xffe2b0); core.fill.distance = 420; core.fill.intensity = night * 3;
       core.muzzle.position.set(me.x + Math.cos(me.aim) * 34, 28, me.y + Math.sin(me.aim) * 34);
       if (me.flameOn > 0) { core.muzzle.color.setHex(0xff7a1a); core.muzzle.intensity = 2.6 + Math.random() * 1.2; }
       else { core.muzzle.color.setHex(0xffc04a); core.muzzle.intensity = me.muzzle > 0 ? 2.4 : 0; }
     } else {
       core.flash.intensity = 0; core.muzzle.intensity = 0;
-      core.fill.position.set(this.show.x + 30, 70, this.show.z + 70); core.fill.intensity = this.session ? 0 : 0.3 + night * 1.4;
+      core.fill.position.set(this.show.x + 120, 90, this.show.z + 160); core.fill.color.setHex(0x9fb4ff); core.fill.distance = 600; core.fill.intensity = this.session ? 0 : 3.5;
     }
   }
 
-  /* ---------- Vitrine du menu ---------- */
+  /* ---------- Scène du menu : feu de camp à la tombée de la nuit ---------- */
   buildShowcase() {
     const g = new THREE.Group();
-    const std = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55 }, o || {}));
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(30, 34, 6, 48), std(0xfff3d6));
-    base.position.y = 3; base.castShadow = base.receiveShadow = true;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(30.5, 1.8, 10, 48).rotateX(Math.PI / 2), std(0x1f2233, { roughness: 0.6 }));
-    rim.position.y = 6;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(34.5, 35.5, 2.4, 48), std(0xffcb3d, { roughness: 0.4, metalness: 0.2 }));
-    band.position.y = 1.4;
-    const glow = new THREE.Mesh(new THREE.RingGeometry(35, 46, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffcb3d, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    glow.position.y = 0.6;
-    g.add(base, rim, band, glow);
+    const SH = this.show;
+    // Feu : flammes procédurales (shader) sur des plans tournés vers la caméra, braises, fumée, lumière vacillante
+    const fireU = { uTime: { value: 0 } };
+    const fireMat = new THREE.ShaderMaterial({
+      uniforms: fireU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uTime; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        void main(){
+          vec2 uv = vUv; float t = uTime;
+          float nz = n(vec2(uv.x * 5.0, uv.y * 4.0 - t * 3.2)) * 0.6 + n(vec2(uv.x * 11.0, uv.y * 8.0 - t * 5.0)) * 0.4;
+          float w = (1.0 - uv.y) * 0.42 + 0.06;
+          float d = abs(uv.x - 0.5 + (nz - 0.5) * 0.25 * uv.y);
+          float f = smoothstep(w, w * 0.25, d) * smoothstep(1.0, 0.25, uv.y + nz * 0.35) * smoothstep(0.0, 0.08, uv.y);
+          vec3 col = mix(vec3(1.0, 0.25, 0.02), vec3(1.0, 0.85, 0.45), smoothstep(0.2, 0.9, f));
+          gl_FragColor = vec4(col * f * 2.2, f);
+        }`,
+    });
+    this.fireU = fireU;
+    SH.flames = [];
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(26 - i * 4, 40 - i * 6), fireMat);
+      m.position.set((i - 1) * 4, 17 - i * 2, (i - 1) * 3); m.renderOrder = 5;
+      g.add(m); SH.flames.push(m);
+    }
+    const stoneM = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.9 });
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * Math.PI * 2, st = new THREE.Mesh(new THREE.DodecahedronGeometry(4.2 + Math.random() * 1.6, 0), stoneM);
+      st.position.set(Math.cos(a) * 17, 2, Math.sin(a) * 17); st.rotation.set(Math.random() * 3, Math.random() * 3, 0); st.scale.y = 0.7;
+      st.castShadow = st.receiveShadow = true; g.add(st);
+    }
+    const logM = new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.9, emissive: 0x401000, emissiveIntensity: 0.6 });
+    for (let i = 0; i < 4; i++) {
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 26, 8), logM);
+      l.rotation.set(Math.PI / 2 - 0.35, i / 4 * Math.PI * 2, 0, 'YXZ'); l.position.set(0, 5, 0); l.castShadow = true; g.add(l);
+    }
+    // braises
+    const N = 70, ep = new Float32Array(N * 3), seed = new Float32Array(N);
+    for (let i = 0; i < N; i++) seed[i] = Math.random();
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', new THREE.BufferAttribute(ep, 3)); eg.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    const em = new THREE.ShaderMaterial({
+      uniforms: fireU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
+        void main(){ float t = fract(uTime * (0.25 + aSeed * 0.25) + aSeed * 7.0);
+          vec3 p = vec3(sin(aSeed * 40.0 + t * 3.0) * (6.0 + 14.0 * t), 8.0 + t * 110.0, cos(aSeed * 31.0 + t * 2.0) * (6.0 + 14.0 * t));
+          vA = (1.0 - t) * smoothstep(0.0, 0.1, t);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = (2.5 + aSeed * 3.0) * 300.0 / -mv.z; }`,
+      fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vec3(1.0, 0.55, 0.15) * 2.5 * vA * (1.0 - d * 2.0), 1.0); }',
+    });
+    const embers = new THREE.Points(eg, em); embers.frustumCulled = false; g.add(embers);
+    this.campLight = new THREE.PointLight(0xff8a3a, 0, 520, 1.2);
+    this.campLight.position.set(0, 26, 0); this.campLight.castShadow = false;
+    g.add(this.campLight);
+    // halo au sol
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const cg = c.getContext('2d'), gr = cg.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,170,90,0.9)'); gr.addColorStop(0.5, 'rgba(255,120,50,0.25)'); gr.addColorStop(1, 'rgba(255,100,40,0)');
+    cg.fillStyle = gr; cg.fillRect(0, 0, 128, 128);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    glow.position.y = 0.8; g.add(glow);
     g.visible = false;
     this.core.scene.add(g);
-    this.show.ped = g; this.show.glow = glow;
+    SH.ped = g; SH.glow = glow;
+    // décor d'appoint (modèles Blender) : souche, rondin, caisse, tonneau
+    preloadProps().then(gl => {
+      const add = (name, x, z, ry, sc = 1) => {
+        const src = gl.scene.getObjectByName(name);
+        if (!src) return;
+        const o = src.clone(true);
+        o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; const pm = this.props.mats[m.material.name] || this.props.material(m.material.name, m.material, name); m.material = pm; } });
+        o.scale.setScalar(28.5 * sc); o.position.set(x, 0, z); o.rotation.y = ry;
+        g.add(o);
+      };
+      add('log', -40, -34, 0.5, 0.9);
+      add('stump', 46, -30, 0);
+      add('crate', -62, 18, 0.4, 0.95);
+      add('barrel', -86, -6, 0);
+      add('tree', -150, -170, 0.7, 1.1);
+      add('pine', 170, -230, 0, 1.2);
+      add('rock', 120, -60, 1.2, 1.1);
+    });
   }
   initDecor() {
     const types = ['walker', 'walker', 'crawler', 'brute', 'spitter', 'walker', 'crawler'];
@@ -569,23 +643,30 @@ export class App {
       const r = el.getBoundingClientRect();
       if (r.height > 40 && r.width > 40) SH.rect = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, h: r.height };
     }
-    const rc = SH.rect || { cx: W * 0.72, cy: H * 0.5, h: H * 0.5 };
+    const rc = SH.rect || { cx: W * 0.64, cy: H * 0.5, h: H * 0.6 };
+    // le survivant (≈ 54 unités avec la tête) occupe 80 % de la hauteur de la zone, en entier
     const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    const dist = clamp(52 * H / (2 * tanH * rc.h * 0.8), 90, 520), elv = 0.24, ty = 27;
-    core.camT.x = SH.x; core.camT.z = SH.z - 260;
-    cam.position.set(SH.x, ty + Math.sin(elv) * dist, SH.z + Math.cos(elv) * dist);
-    cam.lookAt(SH.x, ty, SH.z);
+    const want = Math.max(80, rc.h * 0.8);
+    const dist = clamp(56 * H / (2 * tanH * want), 70, 900), elv = 0.1, ty = 27;
+    const px = SH.x + 26, pz = SH.z;
+    core.camT.x = SH.x; core.camT.z = SH.z - 300;
+    cam.position.set(px - Math.sin(0.18) * dist, ty + Math.sin(elv) * dist, pz + Math.cos(0.18) * dist);
+    cam.lookAt(px, ty, pz);
     cam.setViewOffset(W, H, W / 2 - rc.cx, H / 2 - rc.cy, W, H);
     SH.off = true;
-    SH.ped.visible = true; SH.ped.position.set(SH.x, 0, SH.z);
-    SH.glow.material.opacity = 0.3 + 0.15 * Math.sin(ts * 3);
+    SH.ped.visible = true; SH.ped.position.set(SH.x - 34, 0, SH.z - 6);
+    // feu vivant
+    this.fireU.uTime.value = ts;
+    const flick = 0.85 + 0.15 * Math.sin(ts * 13) * Math.sin(ts * 7.3) + (Math.random() - 0.5) * 0.08;
+    this.campLight.intensity = 26 * flick;
+    for (const f of SH.flames) f.quaternion.copy(cam.quaternion);
+    SH.glow.material.opacity = 0.55 * flick;
     const sv = this.survivors[0], sh = SHIPS[this.browse] || SHIPS[0];
     if (sv.look !== sh.id) { sv.setLook(sh.id); SH.spin = 1; }
     sv.setKit(sh.start);
     SH.spin = Math.max(0, SH.spin - (dt || 0.016) * 2.2);
-    sv.showcase(ts, SH.spin);
-    const hop = Math.sin(SH.spin * Math.PI) * 10;
-    sv.root.position.set(SH.x, 6 + hop, SH.z);
+    sv.showcase(ts, SH.spin, dt || 0.016);
+    sv.root.position.set(px, 0, pz);
   }
 }
 export { fmtTime, shipById };

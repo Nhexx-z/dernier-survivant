@@ -1,223 +1,241 @@
-// Zombies : un seul maillage instancié pour TOUS les zombies (1 appel GPU).
-// Chaque sommet sait à quelle partie du corps il appartient ; le shader anime la démarche, les bras tendus,
-// la mâchoire, la tête qui ballotte et la chute à la mort. Le processeur ne calcule qu'une matrice par zombie.
+// Zombies : modèles Blender riggés, rendus par instanciation avec « skinning » sur le GPU.
+// Au chargement, les animations (marche, rampe, attaque, mort) sont échantillonnées une fois : les matrices
+// des os sont rangées dans une texture. Chaque zombie ne coûte ensuite qu'une matrice et quelques nombres :
+// le shader lit la pose de l'image courante (interpolée) et mélange deux clips (ex. marche → attaque).
 import * as THREE from 'three';
 import { ZT } from '../../../shared/data.js';
+import { model } from './assets.js';
 
-const MAXZ = 520;
-// Parties animées
-const TORSO = 0, HEAD = 1, JAW = 2, ARML = 3, ARMR = 4, LEGL = 5, LEGR = 6;
-// Emplacements de couleur
-const SKIN = 0, SHIRT = 1, PANTS = 2, EYE = 3, HAIR = 4, DARK = 5, BONE = 6, WOUND = 7;
+const FPS = 30;
+const VARIANTS = { zm: 420, zf: 420, zfat: 160, zbig: 70 };
+const CLIPS = ['walk', 'crawl', 'attack', 'death'];
+// type de zombie → variante de modèle, rayon de référence du modèle, clip de déplacement
+const TYPE = {
+  walker:  { v: ['zm', 'zf'], r0: 12, move: 'walk' },
+  crawler: { v: ['zm', 'zf'], r0: 10.5, move: 'crawl' },
+  brute:   { v: ['zfat'], r0: 17, move: 'walk' },
+  spitter: { v: ['zm', 'zf'], r0: 12, move: 'walk' },
+  giant:   { v: ['zbig'], r0: 19, move: 'walk' },
+  boss:    { v: ['zbig'], r0: 23, move: 'walk' },
+};
+// Teintes réalistes (tissus délavés) choisies par zombie
+const SHIRTS = ['#6b7a8f', '#8a3b33', '#4f5d45', '#7d6b52', '#3b4a5e', '#9a8f7a', '#5a4a6a', '#3a3a3a', '#a07a3a', '#5e6e74', '#7a5a5a', '#b0a890'].map(c => new THREE.Color(c));
+const PANTS = ['#2f3a4a', '#3b3b3b', '#5a4e3a', '#4a5240', '#2a2a2a', '#45505e', '#5a4a3a'].map(c => new THREE.Color(c));
+const SKINS = ['#d8e0c8', '#e0dcd0', '#c8d4c0', '#d8d0d8', '#e8e4d4'].map(c => new THREE.Color(c));
 
-function buildGeometry() {
-  const parts = [];
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
-  const add = (geo, part, slot, pivot, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-    E.set(rx, ry, rz); Q.setFromEuler(E); P.set(x, y, z); S.set(sx, sy, sz);
-    geo.applyMatrix4(M4.compose(P, Q, S));
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    const n = g.attributes.position.count;
-    g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
-    g.setAttribute('aSlot', new THREE.BufferAttribute(new Float32Array(n).fill(slot), 1));
-    const pv = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { pv[i * 3] = pivot[0]; pv[i * 3 + 1] = pivot[1]; pv[i * 3 + 2] = pivot[2]; }
-    g.setAttribute('aPivot', new THREE.BufferAttribute(pv, 3));
-    g.deleteAttribute('uv');
-    parts.push(g);
-  };
-  const cap = (r, l, cs = 4, rs = 10) => new THREE.CapsuleGeometry(r, l, cs, rs);
-  const sph = (r, w = 12, h = 9) => new THREE.SphereGeometry(r, w, h);
-  const NONE = [0, 0, 0];
-  // Torse (chemise déchirée), ventre qui dépasse, épaules
-  add(cap(6, 7, 4, 12), TORSO, SHIRT, NONE, 0, 21.5, 0, 0, 0, 0, 1.15, 1, 0.85);
-  add(sph(4.6, 10, 8), TORSO, SKIN, NONE, 0.8, 15.6, 3.6, 0, 0, 0, 1.1, 0.8, 0.7);
-  add(sph(1.6, 8, 6), TORSO, WOUND, NONE, -3.6, 22, 4.6);
-  add(sph(1.1, 8, 6), TORSO, WOUND, NONE, 2.4, 25.5, 4.9);
-  add(new THREE.CylinderGeometry(6.5, 7.2, 2.2, 12), TORSO, DARK, NONE, 0, 15, 0, 0, 0, 0, 1.12, 1, 0.82); // ceinture
-  add(cap(2.4, 3, 3, 8), TORSO, SKIN, NONE, 0, 29, 1.6, 0.4); // cou
-  // Tête : crâne, oreilles, arcades, nez, yeux, cheveux clairsemés, cicatrice
-  const head = [0, 29.5, 2.6];
-  add(sph(6.4, 16, 12), HEAD, SKIN, head, 0, 35.2, 4, 0, 0, 0, 1, 1.05, 1);
-  add(sph(1.6, 8, 6), HEAD, SKIN, head, -6.2, 35.2, 3.6, 0, 0, 0, 0.6, 1, 0.9);
-  add(sph(1.6, 8, 6), HEAD, SKIN, head, 6.2, 35.2, 3.6, 0, 0, 0, 0.6, 1, 0.9);
-  add(cap(1.1, 6.5, 2, 6), HEAD, SKIN, head, 0, 37.6, 9.4, 0, 0, Math.PI / 2, 1, 1, 0.9);
-  add(sph(1.3, 8, 6), HEAD, SKIN, head, 0, 35.4, 10.4, 0, 0, 0, 0.9, 1.1, 1);
-  add(sph(1.75, 10, 8), HEAD, EYE, head, -2.5, 36.2, 9.2);
-  add(sph(1.3, 10, 8), HEAD, EYE, head, 2.5, 36.6, 9.4);
-  add(sph(0.7, 6, 4), HEAD, DARK, head, -2.5, 36.2, 10.7);
-  add(sph(0.55, 6, 4), HEAD, DARK, head, 2.5, 36.6, 10.6);
-  for (const [x, z, s] of [[-2, -1.4, 2.2], [2.2, -2, 1.9], [0, -3.6, 2.1]]) add(sph(s, 8, 6), HEAD, HAIR, head, x, 40.2, 3 + z, 0, 0, 0, 1, 0.55, 1);
-  add(new THREE.BoxGeometry(0.6, 4.5, 0.6), HEAD, WOUND, head, 3.8, 38.5, 8.4, 0, 0, 0.6);
-  // Mâchoire qui s'ouvre (avec dents)
-  const jaw = [0, 32.2, 6.5];
-  add(new THREE.SphereGeometry(4.2, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), JAW, SKIN, jaw, 0, 32.4, 6.2, 0, 0, 0, 1.15, 0.9, 1.1);
-  add(new THREE.BoxGeometry(5.4, 1.2, 1), JAW, BONE, jaw, 0, 32.6, 10.3);
-  add(new THREE.BoxGeometry(6, 1.6, 3), HEAD, DARK, head, 0, 33.2, 9.3);
-  // Bras tendus vers l'avant : manche, avant-bras, main crochue
-  for (const [part, sx] of [[ARML, -1], [ARMR, 1]]) {
-    const piv = [9 * sx, 26, 1.5];
-    add(cap(2.5, 5, 3, 8), part, SHIRT, piv, 9 * sx, 26, 4.5, Math.PI / 2, 0, 0);
-    add(cap(2, 7, 3, 8), part, SKIN, piv, 9.4 * sx, 25.2, 12.5, Math.PI / 2 - 0.12, 0, 0);
-    add(sph(2.5, 8, 6), part, SKIN, piv, 9.6 * sx, 24.4, 18.4, 0, 0, 0, 1, 0.8, 1.2);
-    for (let f = -1; f <= 1; f++) add(cap(0.6, 2.2, 2, 4), part, SKIN, piv, 9.6 * sx + f * 1.3, 23.3, 20.4, Math.PI / 2 + 0.5, 0, 0);
-  }
-  // Jambes : cuisse, tibia (pantalon déchiré), chaussure
-  for (const [part, sx] of [[LEGL, -1], [LEGR, 1]]) {
-    const piv = [3.6 * sx, 15, 0];
-    add(cap(2.9, 4.5, 3, 8), part, PANTS, piv, 3.6 * sx, 11.2, 0.4, 0.08, 0, 0);
-    add(cap(2.5, 4, 3, 8), part, PANTS, piv, 3.6 * sx, 5.6, 0.2, -0.05, 0, 0);
-    add(sph(1.8, 8, 6), part, SKIN, piv, 3.6 * sx, 3.2, 1.2);
-    add(new THREE.BoxGeometry(4.6, 2.8, 7.6), part, DARK, piv, 3.6 * sx, 1.4, 1.4);
-  }
-  const merged = mergeNonIndexed(parts);
-  merged.computeBoundingSphere();
-  return merged;
-}
-function mergeNonIndexed(list) {
-  let n = 0;
-  for (const g of list) n += g.attributes.position.count;
-  const out = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['aPart', 1], ['aSlot', 1], ['aPivot', 3]]) {
-    const arr = new Float32Array(n * size);
-    let o = 0;
-    for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
-  }
-  return out;
+let loadP = null;
+export function preloadZombies() {
+  if (!loadP) loadP = Promise.all(Object.keys(VARIANTS).map(v => model('zombie_' + v).then(g => [v, g])));
+  return loadP;
 }
 
-const VERT_HEAD = `
-attribute float aPart; attribute float aSlot; attribute vec3 aPivot;
-attribute vec3 iSkin; attribute vec3 iShirt; attribute vec3 iPants; attribute vec4 iAnim; attribute vec4 iMisc;
-uniform float uTime;
-varying vec3 vTint; varying vec3 vEmis;
-mat3 rX(float a){ float c = cos(a), s = sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
-mat3 rZ(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0.0, -s,c,0.0, 0.0,0.0,1.0); }
-vec3 animP(vec3 p, float isN) {
-  float ph = iAnim.x, death = iAnim.w, fat = iMisc.x, lean = iMisc.y, sd = iMisc.w;
-  float sw = sin(ph);
-  vec3 piv = aPivot * (1.0 - isN);
-  // Silhouette : les gros zombies sont plus larges
-  if (aPart < 0.5 || aPart > 4.5) { p.x *= fat; p.z *= mix(1.0, fat, 0.6); piv.x *= fat; }
-  if (aPart > 2.5 && aPart < 4.5) { float sx = sign(aPivot.x); if (isN < 0.5) { p.x += (fat - 1.0) * 8.0 * sx; } piv.x += (fat - 1.0) * 8.0 * sx; }
-  mat3 R = mat3(1.0);
-  if (aPart > 4.5 && aPart < 5.5) R = rX(sw * 0.6);
-  else if (aPart > 5.5) R = rX(-sw * 0.6);
-  else if (aPart > 2.5 && aPart < 3.5) R = rX(-0.1 + sw * 0.22 + sin(uTime * 2.3 + sd * 9.0) * 0.06) * rZ(0.1);
-  else if (aPart > 3.5 && aPart < 4.5) R = rX(-0.1 - sw * 0.22 + sin(uTime * 2.1 + sd * 7.0) * 0.06) * rZ(-0.1);
-  else if (aPart > 1.5 && aPart < 2.5) R = rX(0.15 + 0.22 * (0.5 + 0.5 * sin(uTime * 6.0 + sd * 40.0)));
-  p = R * (p - piv) + piv;
-  // La tête (et la mâchoire) ballotte
-  if (aPart > 0.5 && aPart < 2.5) {
-    vec3 hp = vec3(0.0, 29.5, 2.6) * (1.0 - isN);
-    p = rZ(sin(ph * 0.5 + sd * 6.0) * 0.2) * rX(0.12 + lean * 0.4 + sin(ph) * 0.05) * (p - hp) + hp;
+// Échantillonne les clips : texture (largeur = os × 4 colonnes de matrice, hauteur = images)
+function bakeAnim(g) {
+  let sk = null;
+  g.scene.traverse(o => { if (o.isSkinnedMesh && !sk) sk = o; });
+  g.scene.updateMatrixWorld(true);
+  const skel = sk.skeleton, nb = skel.bones.length;
+  const byName = {};
+  for (const c of g.animations) byName[c.name] = c;
+  const info = {};
+  let rows = 0;
+  for (const n of CLIPS) {
+    const c = byName[n];
+    const F = c ? Math.max(1, Math.round(c.duration * FPS)) : 1;
+    info[n] = { start: rows, frames: F, loop: n !== 'death' };
+    rows += F + 1;
   }
-  // Le haut du corps penche en avant (beaucoup pour les rampants)
-  if (aPart < 4.5) { vec3 hip = vec3(0.0, 15.0, 0.0) * (1.0 - isN); p = rX(0.2 + lean) * (p - hip) + hip; }
-  if (isN < 0.5) p.y += abs(sw) * 1.1;
-  // Mort : chute en arrière puis enfoncement dans le sol
-  if (death > 0.0) {
-    float f = min(1.0, death * 2.4); f = f * f * (3.0 - 2.0 * f);
-    p = rX(-1.45 * f) * p;
-    if (isN < 0.5) p.y -= max(0.0, death - 0.95) * 26.0;
+  const data = new Float32Array(rows * nb * 16);
+  const mixer = new THREE.AnimationMixer(g.scene);
+  const M = new THREE.Matrix4(), pre = sk.matrixWorld.clone().multiply(sk.bindMatrixInverse), bind = sk.bindMatrix;
+  for (const n of CLIPS) {
+    const c = byName[n], I = info[n];
+    mixer.stopAllAction();
+    if (c) mixer.clipAction(c).play();
+    for (let f = 0; f <= I.frames; f++) {
+      const t = I.loop ? (f % I.frames) / FPS : Math.min(f, I.frames) / FPS;
+      mixer.setTime(c ? Math.min(t, c.duration - 1e-4) : 0);
+      g.scene.updateMatrixWorld(true);
+      skel.update();
+      for (let i = 0; i < nb; i++) {
+        M.fromArray(skel.boneMatrices, i * 16).premultiply(pre).multiply(bind);
+        M.toArray(data, ((I.start + f) * nb + i) * 16);
+      }
+    }
   }
-  return p;
-}`;
+  const tex = new THREE.DataTexture(data, nb * 4, rows, THREE.RGBAFormat, THREE.FloatType);
+  tex.needsUpdate = true;
+  return { tex, info, geo: sk.geometry, mat: sk.material };
+}
+
+const VERT = `
+uniform sampler2D uAnim;
+attribute vec4 skinIndex; attribute vec4 skinWeight; attribute vec4 color;
+attribute vec4 iA; attribute vec4 iC0; attribute vec4 iC1; attribute vec4 iC2;
+varying vec3 vTint; varying vec3 vEmis; varying float vFlash;
+mat4 zBone(int row, float bi){ int x = int(bi) * 4;
+  return mat4(texelFetch(uAnim, ivec2(x, row), 0), texelFetch(uAnim, ivec2(x + 1, row), 0), texelFetch(uAnim, ivec2(x + 2, row), 0), texelFetch(uAnim, ivec2(x + 3, row), 0)); }
+mat4 zPose(int row){
+  return skinWeight.x * zBone(row, skinIndex.x) + skinWeight.y * zBone(row, skinIndex.y) + skinWeight.z * zBone(row, skinIndex.z) + skinWeight.w * zBone(row, skinIndex.w); }
+mat4 zFrame(float rowf){ float r0 = floor(rowf); float f = rowf - r0; mat4 a = zPose(int(r0)); if (f > 0.02) a += (zPose(int(r0) + 1) - a) * f; return a; }
+mat4 zSkin(){ mat4 m = zFrame(iA.x); if (iA.z > 0.01) m += (zFrame(iA.y) - m) * iA.z; return m; }
+`;
+const VERT_SKIN = `
+  mat4 zS = zSkin();
+  vec3 objectNormal = normalize(mat3(zS) * normal);
+`;
+const VERT_POS = `
+  vec3 transformed = (zS * vec4(position, 1.0)).xyz;
+`;
 
 export class Zombies {
   constructor(core) {
     this.core = core;
-    const geo = buildGeometry();
-    const n = MAXZ;
-    this.attr = {
-      iSkin: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3),
-      iShirt: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3),
-      iPants: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3),
-      iAnim: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
-      iMisc: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
-    };
-    for (const k in this.attr) { this.attr[k].setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, this.attr[k]); }
+    this.v = {};
+    this.ready = false;
     this.uTime = { value: 0 };
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0 });
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uTime = this.uTime;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\n' + VERT_HEAD)
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = animP(normal, 1.0);')
-        .replace('#include <begin_vertex>', `vec3 transformed = animP(position, 0.0);
-          float sl = aSlot;
-          vec3 hair = mix(vec3(0.08,0.06,0.05), vec3(0.2,0.18,0.12), fract(iMisc.w * 7.0));
-          vTint = sl < 0.5 ? iSkin : sl < 1.5 ? iShirt : sl < 2.5 ? iPants : sl < 3.5 ? vec3(0.95,0.95,0.85) : sl < 4.5 ? hair : sl < 5.5 ? vec3(0.13,0.12,0.12) : sl < 6.5 ? vec3(0.92,0.9,0.76) : vec3(0.55,0.1,0.08);
-          vec3 eye = iMisc.z < 0.5 ? vec3(0.9,0.95,0.6) : iMisc.z < 1.5 ? vec3(1.0,0.9,0.1) : iMisc.z < 2.5 ? vec3(1.0,0.12,0.08) : vec3(0.75,0.3,1.0);
-          vEmis = (sl > 2.5 && sl < 3.5) ? eye * 1.6 : vec3(0.0);
-          float fl = iAnim.y, bu = iAnim.z * (0.6 + 0.4 * sin(uTime * 18.0 + iMisc.w * 50.0));
-          vTint = mix(vTint, vec3(1.0, 0.45, 0.12), bu * 0.55);
-          vTint = mix(vTint, vec3(1.0), fl);
-          vEmis += vec3(1.0, 0.35, 0.05) * bu * 0.35 + vec3(fl * 0.6);`);
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vEmis;')
-        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vTint, opacity );')
-        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vEmis;');
-    };
-    this.mesh = new THREE.InstancedMesh(geo, mat, n);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    core.scene.add(this.mesh);
-    // Ombres « pastille » sous chaque zombie (beaucoup moins coûteuses que de vraies ombres portées)
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), n);
-    this.blob.frustumCulled = false; this.blob.count = 0; this.blob.renderOrder = 1;
-    core.scene.add(this.blob);
-    // Couleurs de base par type
-    this.cols = {};
-    for (const k in ZT) this.cols[k] = { skin: new THREE.Color(ZT[k].skin), shirt: new THREE.Color(ZT[k].shirt), pants: new THREE.Color(ZT[k].pants) };
-    this.toxic = new THREE.Color('#b6ff3a'); this.curse = new THREE.Color('#b07cff');
     this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.P = new THREE.Vector3(); this.S = new THREE.Vector3(); this.Y = new THREE.Vector3(0, 1, 0);
     this.C = new THREE.Color();
+    // Ombres « pastille » sous chaque zombie (contact au sol)
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 900);
+    this.blob.frustumCulled = false; this.blob.count = 0; this.blob.renderOrder = 1;
+    core.scene.add(this.blob);
+    this.toxic = new THREE.Color('#a6ff4a'); this.curse = new THREE.Color('#b07cff');
+    preloadZombies().then(list => { for (const [v, gl] of list) this.build(v, gl); this.ready = true; this.setShadows(this.shadows); });
+  }
+  build(v, gl) {
+    const B = bakeAnim(gl), n = VARIANTS[v];
+    const geo = B.geo.clone();
+    const A = {
+      iA: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
+      iC0: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
+      iC1: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
+      iC2: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
+    };
+    for (const k in A) { A[k].setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, A[k]); }
+    if (!geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 4), 4));
+    const src = B.mat;
+    const mat = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, roughness: 1, metalness: src.metalnessMap ? 1 : 0 });
+    if (src.normalScale) mat.normalScale.copy(src.normalScale);
+    const uAnim = { value: B.tex };
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uAnim = uAnim; sh.uniforms.uTime = this.uTime;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + VERT + 'uniform float uTime;')
+        .replace('#include <beginnormal_vertex>', VERT_SKIN)
+        .replace('#include <begin_vertex>', VERT_POS + `
+          transformed.y -= iA.w;
+          float eyes = color.r * color.g * color.b;
+          vec3 tint = vec3(1.0);
+          tint = mix(tint, iC0.rgb, color.r * (1.0 - eyes));
+          tint = mix(tint, iC1.rgb, color.g * (1.0 - eyes));
+          tint = mix(tint, iC2.rgb, color.b * (1.0 - eyes));
+          vTint = tint;
+          float burn = iC1.a * (0.6 + 0.4 * sin(uTime * 18.0 + iC2.a * 40.0));
+          vec3 eyeCol = iC2.a < 0.5 ? vec3(0.9, 0.95, 0.6) * 0.4 : iC2.a < 1.5 ? vec3(0.7, 1.0, 0.2) * 3.0 : iC2.a < 2.5 ? vec3(1.0, 0.15, 0.05) * 4.0 : vec3(0.75, 0.3, 1.0) * 3.5;
+          vEmis = eyeCol * eyes + vec3(1.0, 0.35, 0.05) * burn * 0.5;
+          vFlash = iC0.a;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vEmis; varying float vFlash;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vTint;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vFlash);')
+        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vEmis + vec3(vFlash * 0.5);');
+    };
+    // Matériau d'ombre portée avec le même squelette
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depth.onBeforeCompile = sh => {
+      sh.uniforms.uAnim = uAnim;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + VERT.replace('attribute vec4 color;', 'attribute vec4 color;') + '\n')
+        .replace('#include <begin_vertex>', 'mat4 zS = zSkin();\n' + VERT_POS + 'transformed.y -= iA.w;');
+    };
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.customDepthMaterial = depth;
+    mesh.receiveShadow = true;
+    this.core.scene.add(mesh);
+    this.v[v] = { mesh, A, info: B.info, n: 0, cap: n };
+  }
+  setShadows(on) {
+    this.shadows = !!on;
+    for (const k in this.v) this.v[k].mesh.castShadow = this.shadows;
   }
   /**
-   * @param list   zombies vivants (sim ou réseau)
+   * @param list    zombies vivants (sim ou réseau)
    * @param corpses cadavres en train de tomber (effets client)
+   * @param players joueurs (pour l'animation d'attaque à proximité)
    */
-  update(list, corpses, ts) {
+  update(list, corpses, ts, players) {
     this.uTime.value = ts;
     const core = this.core, hx = core.viewHX + 160, hz = core.viewHZ + 200, cx = core.camT.x, cz = core.camT.z;
-    const A = this.attr, M = this.M, Q = this.Q, P = this.P, S = this.S;
-    let n = 0;
+    for (const k in this.v) this.v[k].n = 0;
+    let nb = 0;
+    const { M, Q, P, S } = this;
     const put = (e, death) => {
-      const T = ZT[e.type] || ZT.walker, s = e.r / 12, c = this.cols[e.type] || this.cols.walker;
+      const T = TYPE[e.type] || TYPE.walker;
+      const id = e.id || 0, h = ((id * 2654435761) >>> 0) / 4294967296;
+      const vn = T.v[T.v.length > 1 ? (id & 1) : 0], V = this.v[vn];
+      if (!V || V.n >= V.cap) return;
+      const i = V.n++;
+      const s = e.r / T.r0 * (0.94 + h * 0.12);
       Q.setFromAxisAngle(this.Y, Math.PI / 2 - e.ang);
-      P.set(e.x, 0, e.y); S.set(s, s, s);
+      P.set(e.x, 0, e.y); S.set(s * 28.5, s * 28.5, s * 28.5);
       M.compose(P, Q, S);
-      this.mesh.setMatrixAt(n, M);
-      M.makeScale(e.r * 2.6, 1, e.r * 2.6); M.setPosition(e.x, 0.4, e.y);
-      this.blob.setMatrixAt(n, M);
-      const id = e.id || 0, v = ((id * 2654435761) >>> 0) / 4294967296;
-      const skin = e.cursed ? this.curse : e.elite ? this.toxic : c.skin;
-      this.C.copy(skin).multiplyScalar(0.88 + v * 0.24);
-      A.iSkin.setXYZ(n, this.C.r, this.C.g, this.C.b);
-      this.C.copy(c.shirt).multiplyScalar(0.8 + ((v * 7) % 1) * 0.35);
-      A.iShirt.setXYZ(n, this.C.r, this.C.g, this.C.b);
-      A.iPants.setXYZ(n, c.pants.r, c.pants.g, c.pants.b);
-      A.iAnim.setXYZW(n, e.walk || 0, e.flash > 0 ? 0.55 : 0, e.burn > 0 ? 1 : 0, death);
-      A.iMisc.setXYZW(n, T.fat ? 1.35 : 1, e.type === 'crawler' ? 0.55 : e.type === 'giant' ? 0.12 : 0, e.boss ? 2 : e.cursed ? 3 : e.elite ? 1 : 0, v);
-      n++;
+      V.mesh.setMatrixAt(i, M);
+      if (nb < 900) {
+        M.makeScale(e.r * 2.4, 1, e.r * 2.4); M.setPosition(e.x, 0.4, e.y);
+        this.blob.setMatrixAt(nb++, M);
+      }
+      // animation
+      const I = V.info, mv = I[T.move];
+      let rowA, rowB = 0, mix = 0, sink = 0;
+      if (death > 0) {
+        const D = I.death, tt = death / 0.75;
+        rowA = D.start + Math.min(D.frames, tt * FPS);
+        sink = Math.max(0, death - 1.05) * 1.1;
+      } else {
+        const ph = (((e.walk || 0) / (Math.PI * 2)) * (T.move === 'crawl' ? 1.2 : 1.5) + h) % 1;
+        rowA = mv.start + ph * mv.frames;
+        // attaque quand un joueur est tout près
+        if (players) {
+          let d2 = 1e9;
+          for (const p of players) { if (!p || p.out || p.down) continue; const dx = p.x - e.x, dy = p.y - e.y; d2 = Math.min(d2, dx * dx + dy * dy); }
+          const d = Math.sqrt(d2), k = Math.max(0, Math.min(1, (e.r + 46 - d) / 22));
+          if (k > 0) { const at = I.attack; rowB = at.start + ((ts * 1.1 + h) % 1) * at.frames; mix = k; }
+        }
+      }
+      V.A.iA.setXYZW(i, rowA, rowB, mix, sink);
+      // teintes
+      const sh = SHIRTS[Math.floor(h * SHIRTS.length)], pa = PANTS[Math.floor(((h * 7.3) % 1) * PANTS.length)];
+      const flash = e.flash > 0 ? 0.55 : 0, burn = e.burn > 0 ? 1 : 0;
+      if (e.type === 'spitter') V.A.iC0.setXYZW(i, 0.45, 0.5, 0.25, flash);
+      else V.A.iC0.setXYZW(i, sh.r * 1.5, sh.g * 1.5, sh.b * 1.5, flash);
+      V.A.iC1.setXYZW(i, pa.r * 1.6, pa.g * 1.6, pa.b * 1.6, burn);
+      let sk = SKINS[Math.floor(((h * 13.7) % 1) * SKINS.length)];
+      if (e.cursed) sk = this.curse; else if (e.elite) sk = this.toxic; else if (e.type === 'spitter') sk = this.C.setRGB(0.9, 1.0, 0.6);
+      const eye = e.boss ? 2 : e.cursed ? 3 : e.elite ? 1 : 0;
+      V.A.iC2.setXYZW(i, sk.r, sk.g, sk.b, eye);
     };
-    for (const e of list) {
-      if (e.dead || n >= MAXZ) continue;
-      if (Math.abs(e.x - cx) > hx || Math.abs(e.y - cz) > hz) continue;
-      put(e, 0);
+    if (this.ready) {
+      for (const e of list) {
+        if (e.dead) continue;
+        if (Math.abs(e.x - cx) > hx || Math.abs(e.y - cz) > hz) continue;
+        put(e, 0);
+      }
+      if (corpses) for (const c of corpses) { if (Math.abs(c.x - cx) > hx || Math.abs(c.y - cz) > hz) continue; put(c, c.t); }
     }
-    if (corpses) for (const c of corpses) { if (n >= MAXZ) break; if (Math.abs(c.x - cx) > hx || Math.abs(c.y - cz) > hz) continue; put(c, c.t); }
-    this.mesh.count = n; this.blob.count = n;
-    this.mesh.visible = this.blob.visible = n > 0;
-    this.mesh.instanceMatrix.needsUpdate = true; this.blob.instanceMatrix.needsUpdate = true;
-    for (const k in A) { A[k].needsUpdate = true; A[k].updateRange.count = n * A[k].itemSize; A[k].updateRange.offset = 0; }
+    for (const k in this.v) {
+      const V = this.v[k];
+      V.mesh.count = V.n; V.mesh.visible = V.n > 0;
+      V.mesh.instanceMatrix.needsUpdate = true;
+      for (const a in V.A) { const at = V.A[a]; at.clearUpdateRanges(); at.addUpdateRange(0, V.n * 4); at.needsUpdate = true; }
+    }
+    this.blob.count = nb; this.blob.visible = nb > 0; this.blob.instanceMatrix.needsUpdate = true;
   }
 }

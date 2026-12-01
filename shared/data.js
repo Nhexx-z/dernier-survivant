@@ -8,10 +8,10 @@ export const SIM_DT = 1 / SIM_HZ;
 /* ---------- Survivants ---------- */
 // Les identifiants sont ceux des versions précédentes (compatibilité des sauvegardes).
 export const SHIPS = [
-  { id: 'nova',  name: 'Max',    icon: 'cap',     color: '#3f8efc', cost: 0,    gems: 0,  hp: 0,  spd: 1,    start: { blaster: 1 },             desc: 'Équilibré. Commence avec le pistolet.' },
-  { id: 'orbis', name: 'Zoé',    icon: 'bow',     color: '#9c5cf0', cost: 400,  gems: 0,  hp: 20, spd: 1,    start: { blaster: 1, orbit: 1 },   desc: 'Pistolet et scies circulaires. +20 PV.' },
-  { id: 'volt',  name: 'Nico',   icon: 'goggles', color: '#ffc93c', cost: 800,  gems: 0,  hp: 0,  spd: 1.12, start: { blaster: 1, bolt: 1 },    desc: 'Pistolet et bobine Tesla. +12 % de vitesse.' },
-  { id: 'titan', name: 'Brutus', icon: 'beard',   color: '#ff7a3d', cost: 1400, gems: 0,  hp: 60, spd: 0.92, start: { blaster: 1, nova: 1 },    desc: 'Pistolet et onde explosive. +60 PV, plus lent.' },
+  { id: 'nova',  name: 'Maxime', icon: 'cap',     color: '#3f8efc', cost: 0,    gems: 0,  hp: 0,  spd: 1,    start: { blaster: 1 },             desc: 'Équilibré. Commence avec le pistolet.' },
+  { id: 'orbis', name: 'Hugo',   icon: 'gift',    color: '#c4161c', cost: 400,  gems: 0,  hp: 20, spd: 1,    start: { blaster: 1, orbit: 1 },   desc: 'Bonnet de Noël vissé sur la tête. Pistolet et scies circulaires. +20 PV.' },
+  { id: 'volt',  name: 'Marquis', icon: 'goggles', color: '#ffc93c', cost: 800,  gems: 0,  hp: 0,  spd: 1.12, start: { blaster: 1, bolt: 1 },    desc: 'Pistolet et bobine Tesla. +12 % de vitesse.' },
+  { id: 'titan', name: 'Gaston', icon: 'beard',   color: '#ff7a3d', cost: 1400, gems: 0,  hp: 60, spd: 0.92, start: { blaster: 1, nova: 1 },    desc: 'Pistolet et onde explosive. +60 PV, plus lent.' },
   { id: 'rex',   name: 'Rex',    icon: 'helmet',  color: '#6d8b3a', cost: 0,    gems: 25, hp: 30, spd: 1,    start: { shotgun: 1 },             desc: 'Ancien soldat. Fusil à pompe qui repousse tout. +30 PV.' },
   { id: 'lina',  name: 'Lina',   icon: 'flame',   color: '#ff5a5f', cost: 0,    gems: 40, hp: 10, spd: 1.06, start: { flame: 1 },               desc: 'Pompière déchaînée. Le lance-flammes fait brûler les hordes.' },
 ];
@@ -39,7 +39,17 @@ export const PERMS = [
   { id: 'ultcd',  icon: 'syringe',  name: 'Adrénaline',   desc: '-8 % de recharge des compétences', max: 5,  base: 90 },
   { id: 'reroll', icon: 'dice',     name: 'Relance',      desc: '+1 relance par partie',            max: 3,  base: 120 },
 ];
-export const permCost = (p, lvl) => Math.round(p.base * Math.pow(1.6, lvl));
+// Au-delà du maximum, chaque niveau « étoile » rapporte la moitié de l'effet, sans fin (sauf plafonds ci-dessous).
+export const PERM_CAP = { spd: 8, ultcd: 7.5, reroll: 6 };
+export function permEff(id, lvl) {
+  const P = PERMS.find(x => x.id === id);
+  if (!P || !(lvl > 0)) return 0;
+  let v = Math.min(lvl, P.max) + Math.max(0, lvl - P.max) * 0.5;
+  if (PERM_CAP[id]) v = Math.min(v, PERM_CAP[id]);
+  return v;
+}
+export const permCapped = (P, lvl) => !!PERM_CAP[P.id] && permEff(P.id, lvl) >= PERM_CAP[P.id];
+export const permCost = (p, lvl) => Math.round(p.base * Math.pow(1.6, Math.min(lvl, p.max)) * (1 + 0.3 * Math.max(0, lvl - p.max)));
 
 /* ---------- Armes ---------- */
 export const W = {
@@ -83,6 +93,15 @@ export const FILLERS = [
   { id: 'heal', icon: 'p-heal', name: 'Soins',  info: 'Récupère 40 % de tes PV.', filler: true },
   { id: 'gold', icon: 'coin',   name: 'Trésor', info: '+15 pièces à la fin de la partie.', filler: true },
 ];
+// Améliorations sans limite : proposées quand tout est au maximum (et de temps en temps après le niveau 20)
+export const INFINITE = [
+  { id: 'xdmg',  icon: 'p-might',  name: 'Puissance',   info: '+8 % de dégâts.' },
+  { id: 'xrate', icon: 'p-haste',  name: 'Cadence',     info: '+6 % de vitesse d\'attaque.' },
+  { id: 'xhp',   icon: 'p-heart',  name: 'Vigueur',     info: '+20 PV max et soigne 20 PV.' },
+  { id: 'xarea', icon: 'p-area',   name: 'Démesure',    info: '+8 % de zone d\'effet.' },
+  { id: 'xmag',  icon: 'p-magnet', name: 'Attraction',  info: '+15 % de portée de ramassage.' },
+];
+export const INF = Object.fromEntries(INFINITE.map(u => [u.id, u]));
 // Évolutions : arme au niveau max + bonus associé → version surpuissante
 export const EVOS = {
   blaster: { need: 'haste',  name: 'Mitrailleuse',       info: 'Cadence ×2, +2 balles et perforation +1.' },

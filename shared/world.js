@@ -1,7 +1,7 @@
 // Simulation du jeu (autorité unique) : exécutée par le navigateur en solo, par le serveur en ligne.
 // Aucun accès au DOM, au son ou au rendu : tout ce qui doit se voir ou s'entendre sort sous forme d'événements.
 import {
-  TAU, ZT, ZT_BY_N, W, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, MAPS, MODES, ABIL_CD,
+  TAU, ZT, ZT_BY_N, W, UPG, UPGS, EVOS, FILLERS, INFINITE, INF, PERMS, permEff, WEAPON_IDS, MAX_WEAPONS, MAPS, MODES, ABIL_CD,
   shipById, mapById, xpFor, hpMul, MAX_ENEMIES, nightAt, BLOOD_T,
 } from './data.js';
 import { Rng } from './rng.js';
@@ -51,7 +51,7 @@ export class World {
 
   /* ---------- Joueurs ---------- */
   addPlayer(d) {
-    const sh = shipById(d.ship), perm = sanitizePerm(d.perm);
+    const sh = shipById(d.ship), perm = sanitizePerm(d.perm, this.mode === 'versus');
     const n = this.players.length;
     let x = n * 46, y = 0;
     if (this.mode === 'versus') { const a = (d.slot ?? n) / Math.max(2, d.total || 8) * TAU; x = Math.cos(a) * 650; y = Math.sin(a) * 650; }
@@ -65,7 +65,7 @@ export class World {
       input: { mx: 0, my: 0, ax: 1, ay: 0, aim: false },
       cd: { blaster: 0, shotgun: 0.3, rocket: 1, nova: 1.5, bolt: 1 },
       up: Object.assign({}, sh.start), evo: {}, orbitAng: 0,
-      xp: 0, lvl: 1, xpNext: xpFor(1), pendingLv: 0, chestLv: 0, opts: null, optsFromChest: false, rerolls: perm.reroll || 0,
+      xp: 0, lvl: 1, xpNext: xpFor(1), pendingLv: 0, chestLv: 0, opts: null, optsFromChest: false, rerolls: Math.floor(perm.reroll || 0), inf: {},
       charge: 0, abOver: 0, abHole: 0, overT: 0,
       kills: 0, dmgDone: 0, runCoins: 0, coinsBonus: 0, gemsRun: 0, novaCount: 0, eliteKills: 0, bossKills: 0,
       combo: 0, comboT: 0, bestCombo: 0, nextComboMs: 50, multi: 0, multiT: 0, gemChain: 0, gemT: 9,
@@ -102,13 +102,13 @@ export class World {
     if (p.input.aim) { p.input.ax = ax / al; p.input.ay = ay / al; }
   }
   stats(p) {
-    const u = p.up, pm = p.perm, od = p.overT > 0;
+    const u = p.up, pm = p.perm, od = p.overT > 0, inf = p.inf || {};
     return {
-      dmg: (1 + 0.10 * (pm.dmg || 0)) * (1 + 0.15 * (u.might || 0)),
-      cdMul: (od ? 0.4 : 1) / (1 + 0.10 * (u.haste || 0)),
+      dmg: (1 + 0.10 * (pm.dmg || 0)) * (1 + 0.15 * (u.might || 0)) * (1 + 0.08 * (inf.xdmg || 0)),
+      cdMul: (od ? 0.4 : 1) / ((1 + 0.10 * (u.haste || 0)) * (1 + 0.06 * (inf.xrate || 0))),
       speed: 210 * (1 + 0.06 * (pm.spd || 0)) * (1 + 0.10 * (u.boots || 0)) * (od ? 1.15 : 1) * p.spdMul,
-      magnet: 110 * (1 + 0.25 * (pm.magnet || 0)) * (1 + 0.40 * (u.magnet || 0)),
-      area: 1 + 0.15 * (u.area || 0),
+      magnet: 110 * (1 + 0.25 * (pm.magnet || 0)) * (1 + 0.40 * (u.magnet || 0)) * (1 + 0.15 * (inf.xmag || 0)),
+      area: (1 + 0.15 * (u.area || 0)) * (1 + 0.08 * (inf.xarea || 0)),
       xpMul: 1 + 0.10 * (pm.xp || 0),
       regen: 0.4 * (pm.regen || 0),
     };
@@ -391,6 +391,12 @@ export class World {
       else if (rr < 0.18 && room >= 2) opts.push({ kind: 'up', id: o.id, gain: 2, rar: 'rare' });
       else opts.push({ kind: 'up', id: o.id, gain: 1, rar: '' });
     }
+    // Progression sans fin : améliorations illimitées quand il ne reste plus grand-chose à prendre
+    const infs = INFINITE.map(x => x.id);
+    for (let i = infs.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [infs[i], infs[j]] = [infs[j], infs[i]]; }
+    if (opts.length === 3 && p.lvl >= 20 && rng.next() < 0.3) opts[2] = { kind: 'inf', id: infs.pop(), gain: 1, rar: 'inf' };
+    if (opts.length < 3 && p.hp < p.maxHp * 0.5) opts.push({ kind: 'filler', id: 'heal', gain: 1, rar: '' });
+    while (opts.length < 3 && infs.length) opts.push({ kind: 'inf', id: infs.pop(), gain: 1, rar: 'inf' });
     for (const f of FILLERS) if (opts.length < 3) opts.push({ kind: 'filler', id: f.id, gain: 1, rar: '' });
     return opts;
   }
@@ -410,6 +416,9 @@ export class World {
     if (o.kind === 'evo') {
       p.evo[o.id] = true;
       this.emit({ e: 'evo', pid: p.id, w: o.id });
+    } else if (o.kind === 'inf' && INF[o.id]) {
+      p.inf[o.id] = (p.inf[o.id] || 0) + 1;
+      if (o.id === 'xhp') { p.maxHp += 20; p.hp = Math.min(p.maxHp, p.hp + 20); }
     } else if (o.id === 'heal') p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4);
     else if (o.id === 'gold') p.coinsBonus += 15;
     else if (UPG[o.id]) {
@@ -929,11 +938,14 @@ export class World {
   }
 }
 
-export function sanitizePerm(perm) {
+// Niveaux des bonus permanents → effet réel. En classé, les niveaux « étoile » sont ignorés (équité).
+export function sanitizePerm(perm, ranked = false) {
   const out = {};
   if (!perm || typeof perm !== 'object') return out;
-  const max = { dmg: 10, hp: 10, spd: 5, regen: 5, magnet: 5, xp: 5, greed: 5, ultcd: 5, reroll: 3 };
-  for (const k in max) { const v = Math.floor(+perm[k] || 0); if (v > 0) out[k] = Math.min(max[k], v); }
+  for (const P of PERMS) {
+    const v = Math.min(999, Math.floor(+perm[P.id] || 0));
+    if (v > 0) out[P.id] = ranked ? Math.min(P.max, v) : permEff(P.id, v);
+  }
   return out;
 }
 export { MAPS, ZT_BY_N };

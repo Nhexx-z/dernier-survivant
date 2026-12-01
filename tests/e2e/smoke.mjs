@@ -10,6 +10,9 @@ mkdirSync(OUT, { recursive: true });
 const errors = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+
+// Rendu logiciel (sans GPU) : qualité basse pour garder le test fluide
+await ctx.addInitScript(() => { try { const k = 'dernier-survivant-save-v2'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.settings = Object.assign(s.settings || {}, { quality: 'low' }); localStorage.setItem(k, JSON.stringify(s)); } catch (e) { /* rien */ } });
 const pg = await ctx.newPage();
 pg.on('pageerror', e => errors.push('page: ' + e.message));
 pg.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });

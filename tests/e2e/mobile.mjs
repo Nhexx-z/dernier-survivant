@@ -9,6 +9,9 @@ const errors = [];
 const browser = await chromium.launch();
 for (const [name, dev] of [['portrait', devices['iPhone 13']], ['paysage', devices['iPhone 13 landscape']]]) {
   const ctx = await browser.newContext({ ...dev });
+
+  // Rendu logiciel (sans GPU) : qualité basse pour garder le test fluide
+  await ctx.addInitScript(() => { try { const k = 'dernier-survivant-save-v2'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.settings = Object.assign(s.settings || {}, { quality: 'low' }); localStorage.setItem(k, JSON.stringify(s)); } catch (e) { /* rien */ } });
   const pg = await ctx.newPage();
   pg.on('pageerror', e => errors.push(name + ': ' + e.message));
   await pg.goto(URL + '/play.html');

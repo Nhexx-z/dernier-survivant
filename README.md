@@ -59,6 +59,7 @@ shared/   simulation du jeu commune au navigateur et au serveur (aucun accès au
 client/   site + jeu (Vite, Three.js) : rendu, interface, son, réseau
 server/   Node.js : fichiers statiques, API REST (comptes, classement), WebSocket (/ws)
 tests/    tests unitaires, d'intégration serveur et de bout en bout (Playwright)
+tools/    génération des modèles (Blender) et des textures
 docs/     audit, architecture, direction artistique
 ```
 
@@ -68,6 +69,7 @@ docs/     audit, architecture, direction artistique
   - interpolation des autres entités ;
   - prédiction et correction de son propre déplacement ;
   - reconnexion avec jeton de reprise.
+- **Graphismes** : personnages, zombies, armes et décors sont modélisés, texturés, riggés et animés par des scripts Blender (`tools/assets/`), exportés en glTF. Les zombies sont rendus par instanciation avec animation squelettique sur le GPU (une texture de poses). Sol en matériaux PBR mélangés, ciel physique, éclairage IBL, ombres, occlusion ambiante (GTAO).
 - Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Audit initial : [docs/AUDIT.md](docs/AUDIT.md). Direction artistique : [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 
 ## Configuration (variables d'environnement)
@@ -115,11 +117,25 @@ Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie 
 ## Tests
 
 ```bash
-npm test                         # simulation (9) + serveur multijoueur (8) : ~45 s
+npm test                         # simulation (11) + serveur multijoueur (8) : ~45 s
 npm run build && npm start &     # puis, avec Playwright installé :
 node tests/e2e/smoke.mjs         # parcours complet en solo dans un vrai navigateur
 node tests/e2e/online.mjs        # deux navigateurs qui jouent ensemble en ligne
 node tests/e2e/mobile.mjs        # téléphone en portrait et en paysage
+```
+
+## Régénérer les modèles et textures
+
+Il faut le module Python `bpy` (Blender 4.2, Python 3.11), `numpy` et `pillow` :
+
+```bash
+python3.11 -m venv .blender && .blender/bin/pip install bpy==4.2.0 pillow
+.blender/bin/python tools/assets/textures.py      # textures PBR → client/public/tex
+.blender/bin/python tools/assets/characters.py    # survivants → client/public/models
+.blender/bin/python tools/assets/zombies.py
+.blender/bin/python tools/assets/weapons.py
+.blender/bin/python tools/assets/props.py
+npm run models:optimize                           # compression meshopt des modèles animés
 ```
 
 ## Sécurité

@@ -139,7 +139,7 @@ a.btn { text-decoration: none; }
 .minirow { display: flex; gap: 10px; }
 .minirow .btn { flex: 1; font-size: 15px; padding: 8px 6px; position: relative; }
 .badge { position: absolute; top: -10px; right: -8px; background: var(--red); color: #fff; border: 2.5px solid var(--ol); border-radius: 999px; font-size: 12px; padding: 0 7px; line-height: 19px; font-family: var(--fh); }
-.home-right { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 82px; bottom: 48px; width: min(440px, 44vw); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.home-right { position: absolute; right: max(26px, 5vw, env(safe-area-inset-right)); top: 76px; bottom: 28px; width: min(500px, 44vw); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .home-right > * { pointer-events: auto; }
 .nametag { font-family: var(--fh); font-size: 19px; color: #fff; background: rgba(31, 34, 51, .88); border: var(--bw) solid var(--ol); border-radius: 999px; padding: 4px 5px 4px 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 3px 0 rgba(0, 0, 0, .35); max-width: 100%; }
 .nametag .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -241,6 +241,8 @@ body.touch .hint, body.touch .kbd-only { display: none !important; }
 .c-desc b { color: var(--ol); }
 .c-evo { margin-top: 8px; font-size: 12.5px; font-weight: 800; color: #c2410c; background: #fff3e0; border: 2px dashed #ffb37a; border-radius: 8px; padding: 4px 7px; display: flex; gap: 5px; align-items: center; }
 .rar { font-family: var(--fh); display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 7px; border: 2px solid var(--ol); color: #fff; margin-top: 3px; }
+.rar.inf { background: linear-gradient(90deg, #f5c542, #ff8a3d); color: #2b1a00; } .rar.inf svg { width: 11px; height: 11px; vertical-align: -1px; }
+.card.inf { --cc: #f5a524; background: #fff8e6; }
 .rar.rare { background: var(--blue); } .rar.epic { background: linear-gradient(90deg, #ffb300, #ff4f5e); } .rar.evo { background: linear-gradient(90deg, #ff4f5e, #a979ff); }
 body.touch .c-key { display: none; }
 /* Choix non bloquant (en ligne) : bandeau compact en bas de l'écran */

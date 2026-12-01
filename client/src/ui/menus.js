@@ -1,6 +1,6 @@
 // Menus HTML. Tous les textes venant d'autres joueurs passent par esc() : aucune injection possible.
 import { icon, flag, FLAGS } from './icons.js';
-import { SHIPS, MAPS, PERMS, permCost, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, ABIL, axpFor, levelReward, mapById, shipById, REVIVE_COST, REVIVE_GEMS, PLAYER_COLORS } from '../../../shared/data.js';
+import { SHIPS, MAPS, PERMS, permCost, permCapped, INF, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, ABIL, axpFor, levelReward, mapById, shipById, REVIVE_COST, REVIVE_GEMS, PLAYER_COLORS } from '../../../shared/data.js';
 import { persist, resetSave, sanitizeName, DEFAULT_KEYS } from '../game/save.js';
 import { MISSION_T, mTarget, mReward, mValue, fmtTime, fmtNum } from '../game/progress.js';
 import { keyLabel } from '../game/input.js';
@@ -446,13 +446,14 @@ export class Menus {
     gb.onclick = () => { if (s.coins < 500) return; s.coins -= 500; s.gems += 3; persist(s); this.app.audio.play('chest'); this.toast('+3 gemmes !', 'gem', 'gem'); this.renderShop(); this.refreshHome(); };
     ex.appendChild(gb); list.appendChild(ex);
     for (const pp of PERMS) {
-      const l = s.perm[pp.id] || 0, maxed = l >= pp.max, cost = permCost(pp, l);
+      // au-delà du maximum : niveaux « étoile » sans fin (moitié de l'effet)
+      const l = s.perm[pp.id] || 0, maxed = permCapped(pp, l), cost = permCost(pp, l), stars = Math.max(0, l - pp.max);
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `<span class="ri">${icon(pp.icon)}</span><div class="rb"><div class="rt">${pp.name}</div><div class="rd">${pp.desc}</div><div class="pips">${Array.from({ length: pp.max }, (_, i) => `<span class="pip${i < l ? ' on' : ''}"></span>`).join('')}</div></div>`;
+      row.innerHTML = `<span class="ri">${icon(pp.icon)}</span><div class="rb"><div class="rt">${pp.name}${stars ? ` <span class="rar inf">${icon('star')} ${stars}</span>` : ''}</div><div class="rd">${pp.desc}${l >= pp.max && !maxed ? ' · ×½ au-delà du max' : ''}</div><div class="pips">${Array.from({ length: pp.max }, (_, i) => `<span class="pip${i < l ? ' on' : ''}"></span>`).join('')}</div></div>`;
       const b = document.createElement('button');
       b.className = 'btn small buy'; b.innerHTML = maxed ? 'MAX' : cost + ' ' + icon('coin'); b.disabled = maxed || s.coins < cost;
-      b.onclick = () => { const c = permCost(pp, s.perm[pp.id] || 0); if ((s.perm[pp.id] || 0) >= pp.max || s.coins < c) return; s.coins -= c; s.perm[pp.id] = (s.perm[pp.id] || 0) + 1; persist(s); this.app.audio.play('buy'); this.renderShop(); this.refreshHome(); };
+      b.onclick = () => { const c = permCost(pp, s.perm[pp.id] || 0); if (permCapped(pp, s.perm[pp.id] || 0) || s.coins < c) return; s.coins -= c; s.perm[pp.id] = (s.perm[pp.id] || 0) + 1; persist(s); this.app.audio.play('buy'); this.renderShop(); this.refreshHome(); };
       row.appendChild(b); list.appendChild(row);
     }
     this.wireClose('pShop', () => { if (this._shopFromOver) { this._shopFromOver = false; this.app.setState('over', 'pOver'); } else this.back(); });
@@ -466,6 +467,9 @@ export class Menus {
       tag = 'ÉVOLUTION · ' + UPG[opt.id].name + ' MAX + ' + UPG[EVOS[opt.id].need].name; body = EVOS[opt.id].info; cls = 'evo';
     } else if (opt.kind === 'filler') {
       o = FILLERS.find(f => f.id === opt.id); tag = 'BONUS'; body = o.info; cls = 'filler';
+    } else if (opt.kind === 'inf') {
+      o = INF[opt.id]; const n = (p.inf && p.inf[opt.id]) || 0;
+      tag = `SANS LIMITE · NIV. ${n} → ${n + 1}`; body = o.info; cls = 'bonus inf';
     } else {
       o = UPG[opt.id];
       const l = p.up[o.id] || 0, nl = l + opt.gain, nW = WEAPON_IDS.filter(w => p.up[w]).length;
@@ -482,7 +486,7 @@ export class Menus {
       if (o.weapon && EVOS[o.id] && !p.evo[o.id]) body += `<div class="c-evo">${icon('sparkles')} Au max + ${UPG[EVOS[o.id].need].name} → ${EVOS[o.id].name}</div>`;
       else if (!o.weapon) { const w = Object.keys(EVOS).find(k => EVOS[k].need === o.id && p.up[k] && !p.evo[k]); if (w) body += `<div class="c-evo">${icon('sparkles')} Débloque l'évolution : ${EVOS[w].name}</div>`; }
     }
-    const rar = opt.rar === 'evo' ? '<span class="rar evo">ÉVOLUTION</span>' : opt.rar === 'epic' ? '<span class="rar epic">ÉPIQUE ×3</span>' : opt.rar === 'rare' ? '<span class="rar rare">RARE ×2</span>' : '';
+    const rar = opt.rar === 'inf' ? `<span class="rar inf">${icon('star')} INFINI</span>` : opt.rar === 'evo' ? '<span class="rar evo">ÉVOLUTION</span>' : opt.rar === 'epic' ? '<span class="rar epic">ÉPIQUE ×3</span>' : opt.rar === 'rare' ? '<span class="rar rare">RARE ×2</span>' : '';
     return { cls, html: `<div class="c-top"><span class="c-ico">${icon(o.icon)}</span><div><div class="c-name">${o.name}</div>${rar}</div><span class="c-key">${i + 1}</span></div><div class="c-tag">${tag}</div><div class="c-desc">${body}</div>` };
   }
   openLevelUp(p) {
@@ -621,7 +625,7 @@ export class Menus {
     if (d.local) {
       const w = d.world, p = d.player;
       const ship = SHIPS.find(x => !s.ships.includes(x.id) && (x.gems ? s.gems >= x.gems : s.coins >= x.cost));
-      const buyable = PERMS.filter(pp => (s.perm[pp.id] || 0) < pp.max && permCost(pp, s.perm[pp.id] || 0) <= s.coins).length;
+      const buyable = PERMS.filter(pp => !permCapped(pp, s.perm[pp.id] || 0) && permCost(pp, s.perm[pp.id] || 0) <= s.coins).length;
       const tip = ship ? `${icon('sparkles')} Tu peux débloquer ${ship.name} !` : buyable ? `${icon('store')} ${buyable} amélioration${buyable > 1 ? 's' : ''} disponible${buyable > 1 ? 's' : ''} dans la boutique` : `${icon('trophy')} Record : ${fmtTime(s.best)}. Encore une partie ?`;
       const pct1 = s.axp / axpFor(s.alvl);
       html = `<div class="ptitle"><h2>${d.rec ? 'NOUVEAU RECORD !' : d.coop ? 'L\'ÉQUIPE EST TOMBÉE' : 'DÉVORÉ !'}</h2></div>
