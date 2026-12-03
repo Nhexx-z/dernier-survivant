@@ -155,7 +155,41 @@ def px(img):
     return a.reshape(img.size[1], img.size[0], 4)
 
 
-def bake_all(o, name, size=1024, ao_samples=48, ao_strength=0.75):
+def _uv_mask(o, faces, size):
+    """Masque (texels) des faces données dans l'atlas."""
+    from PIL import Image, ImageDraw
+    uv = o.data.uv_layers.active.data
+    mask = Image.new('L', (size, size), 0)
+    dr = ImageDraw.Draw(mask)
+    for fi in faces:
+        pl = o.data.polygons[fi]
+        dr.polygon([(uv[li].uv[0] * size, uv[li].uv[1] * size) for li in pl.loop_indices], fill=255)
+    return np.array(mask, np.float32) / 255.0
+
+
+def _close_ao(o, A, faces, size, r=4):
+    """Fermeture (max puis min) de l'occlusion sur les texels des faces données : efface les lignes sombres fines
+    (croisement de deux surfaces) sans toucher aux ombres larges."""
+    M = _uv_mask(o, faces, size)
+    if not M.any():
+        return A
+    def filt(x, fn):
+        out = x.copy()
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if dx * dx + dy * dy <= r * r:
+                    out = fn(out, np.roll(np.roll(x, dy, 0), dx, 1))
+        return out
+    a = A[..., 0]
+    cl = filt(filt(a, np.maximum), np.minimum)
+    Md = filt(M, np.maximum)
+    A = A.copy()
+    A[..., 0] = a * (1 - Md) + np.maximum(a, cl) * Md
+    print('occlusion corrigée : masque', int(M.sum()), 'texels, modifiés', int(((A[..., 0] - a) > 0.05).sum()))
+    return A
+
+
+def bake_all(o, name, size=1024, ao_samples=48, ao_strength=0.75, ao_fix_faces=None, ao_soft_faces=None, ao_soft=0.5):
     """Cuisson : renvoie le matériau final (un seul pour tout le personnage)."""
     imgs = {}
     def mk(n, color=True):
@@ -169,7 +203,13 @@ def bake_all(o, name, size=1024, ao_samples=48, ao_strength=0.75):
     ao = mk('ao', False); _bake(o, 'AO', ao, ao_samples)
     # couleur × occlusion ; carte rugosité/métal (G/B) au format glTF
     C = px(c); A = px(ao); Rr = px(r)
-    occ = 1 - (1 - A[..., 0]) * ao_strength
+    if ao_fix_faces:
+        A = _close_ao(o, A, ao_fix_faces, size)
+    k = ao_strength
+    if ao_soft_faces:
+        Ms = _uv_mask(o, ao_soft_faces, size)
+        k = ao_strength * (1 - (1 - ao_soft) * Ms)
+    occ = 1 - (1 - A[..., 0]) * k
     def img(n, data, cs):
         # l'espace colorimétrique doit être fixé AVANT d'écrire les pixels (sinon l'image générée est réinitialisée)
         im = bpy.data.images.new(name + '_' + n, size, size, alpha=False)

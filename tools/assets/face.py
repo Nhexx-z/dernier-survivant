@@ -137,9 +137,9 @@ def face_regions(v, c, s, eyes=None):
         lips = min(1.0, lips * 1.8)
     # barbe naissante : joues basses, mâchoire et menton seulement (s'efface sous la mâchoire, pas sur le cou)
     sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (x - a) / (b - a))))
-    st = sm(-0.026, -0.044, d[2]) * (1 - sm(-0.072, -0.084, d[2])) * (1 - sm(-0.012, 0.016, d[1]))
-    if abs(d[0]) < 0.024 and -0.036 < d[2] < -0.028 and d[1] < -0.07:
-        st = max(st, 0.8)
+    # au centre (lèvre supérieure, sous le nez) elle ne commence qu'au coin des lèvres : pas de tache de moustache
+    top = -0.026 - 0.026 * (1 - sm(0.016, 0.036, abs(d[0])))
+    st = sm(top, top - 0.018, d[2]) * (1 - sm(-0.072, -0.084, d[2])) * (1 - sm(-0.012, 0.016, d[1]))
     st *= (1 - lips)
     bl = 0.0
     for sx in (-1, 1):

@@ -176,6 +176,37 @@ def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fo
     return ob
 
 
+def blend_weights(dst, src, t_of):
+    """Mélange les poids de dst vers ceux de la peau src la plus proche (t_of(co) : 0 = inchangé, 1 = poids de src)."""
+    me = src.data
+    kd = KDTree(len(me.vertices))
+    for v in me.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    names = {g.index: g.name for g in src.vertex_groups}
+    dnames = {g.index: g.name for g in dst.vertex_groups}
+    for v in dst.data.vertices:
+        t = t_of(v.co)
+        if t <= 0.0:
+            continue
+        new = {}
+        for g in v.groups:
+            new[dnames[g.group]] = g.weight * (1 - t)
+        res = kd.find_n(v.co, 3)
+        tot = sum(1.0 / (d + 1e-4) for (co, i, d) in res)
+        for (co, i, d) in res:
+            k = t / (d + 1e-4) / tot
+            for g in me.vertices[i].groups:
+                nm = names[g.group]
+                new[nm] = new.get(nm, 0.0) + g.weight * k
+        for nm, w in new.items():
+            vg = dst.vertex_groups.get(nm) or dst.vertex_groups.new(name=nm)
+            if w < 0.005:
+                vg.remove([v.index])
+            else:
+                vg.add([v.index], w, 'REPLACE')
+
+
 def relax_legs(o, keep=0.4, to='hips', keep_of=None):
     """Un haut ne colle pas à la cuisse : l'essentiel de l'influence des cuisses passe au bassin (sinon le bas du
     vêtement s'enroule autour de la jambe levée). keep_of(co) : part gardée propre à chaque sommet."""

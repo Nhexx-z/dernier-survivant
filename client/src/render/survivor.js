@@ -235,7 +235,7 @@ export class Survivor {
     this.placeWeapons(p, false);
     if (!R) return;
     // à terre / relevé : fondu (la chute et le relevé ne sautent pas d'une pose à l'autre)
-    S.dn += ((p.down ? 1 : 0) - S.dn) * (1 - Math.exp(-dt * 7));
+    S.dn = (S.dn || 0) + ((p.down ? 1 : 0) - (S.dn || 0)) * (1 - Math.exp(-dt * 7));
     const dn = S.dn < 0.002 ? 0 : S.dn > 0.998 ? 1 : S.dn, d = dk * (1 - dn);
     const up = this.long ? 'rifleUp' : 'pistolUp';
     // marche → course selon la vitesse (m/s dans le repère du modèle), phase commune avancée par la distance

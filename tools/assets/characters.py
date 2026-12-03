@@ -261,6 +261,9 @@ def build(spec):
             body.vertex_groups.remove(g)
         R.skin_weights(body, arm, only=lambda n: not n.startswith('f_'))
     R.skin_weights(head, arm, only=lambda n: n in ('neck', 'head', 'chest'))
+    # sous la mâchoire, le cou de la tête reprend peu à peu les poids du corps : les deux peaux bougent ensemble
+    cz = F.head_center(p, J)[0][2]; hk_ = F.head_center(p, J)[1]
+    D.blend_weights(head, body, lambda q: smooth(cz - 0.075 * hk_, cz - 0.115 * hk_, q.z))
     for o, sd in zip(hands, ('L', 'R')):
         R.skin_weights(o, arm, only=lambda n, sd=sd: n.endswith('.' + sd) and (n.startswith('f_') or n.startswith('hand') or n.startswith('forearm')), sharp=6.0)
     # ---- vêtements en couches
@@ -546,7 +549,13 @@ def build(spec):
             return 4.0
         return 2.4 if q.z > 1.52 * s else 1.0
     K.unwrap(obj, 0.002, boost)
-    K.bake_all(obj, 'surv_' + spec['id'], 2048, ao_samples=32)
+    # peau : les croisements de surfaces (jonction tête / cou, sourcils posés) laissent de fines lignes noires
+    # dans l'occlusion -> effacées sur toute la peau ; sur le visage, occlusion adoucie (pas de tache sous le nez)
+    skin_i = {i for i, m_ in enumerate(obj.data.materials) if m_ and m_.name.startswith('skin_')}
+    skin_f = [pl.index for pl in obj.data.polygons if pl.material_index in skin_i]
+    face_f = [i for i in skin_f if obj.data.polygons[i].center.z > c.z - 0.1 * hk]
+    print('peau', len(skin_f), 'faces, visage', len(face_f))
+    K.bake_all(obj, 'surv_' + spec['id'], 2048, ao_samples=32, ao_fix_faces=skin_f, ao_soft_faces=face_f)
     for name, frames, fn in A.SURVIVOR_CLIPS:
         R.bake_clip(arm, name, frames, fn(J, s))
     R.reset_pose(arm)
