@@ -250,7 +250,9 @@ export class Core {
     const cam = this.camera, a = this.W / this.H, vext = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const portrait = a < 1;
     const minW = portrait ? 520 : 980;
-    this.camDist = THREE.MathUtils.clamp(Math.max(minW / (vext * a), 640 / vext), 640, 1900);
+    // téléphone en paysage : caméra un peu plus proche (personnages lisibles sur petit écran)
+    const minH = this.touchView && !portrait ? 530 : 640;
+    this.camDist = THREE.MathUtils.clamp(Math.max(minW / (vext * a), minH / vext), 530, 1900);
     cam.clearViewOffset();
     cam.position.set(0, Math.sin(CAM_EL) * this.camDist, Math.cos(CAM_EL) * this.camDist);
     cam.lookAt(0, 0, 0);

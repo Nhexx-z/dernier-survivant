@@ -98,6 +98,9 @@ export class App {
       window.addEventListener('blur', () => this.autoPause());
       this.initDecor();
       this.initBaseControls();
+      const rot = document.getElementById('rotate');
+      rot.innerHTML = `<div class="rot-box"><span class="rot-ic">${icon('smartphone')}</span><h2>Tourne ton téléphone</h2><p>Le jeu se joue à l'horizontale, comme une console.</p><button class="btn small" id="rotOk">Jouer en vertical</button></div>`;
+      document.getElementById('rotOk').onclick = () => { this.portraitOk = true; this.checkOrientation(); };
       this.setLoad(0.8, 'Préparation des shaders…'); await tick();
       // Préchauffage : compile tous les shaders maintenant plutôt qu'en pleine partie
       this.updateWorld3D(0, true);
@@ -127,7 +130,8 @@ export class App {
     this.state = s; this.overlay = overlay || null;
     for (const el of document.querySelectorAll('.overlay')) el.classList.toggle('on', el.id === overlay);
     document.getElementById('pauseBtn').style.display = s === 'play' ? 'grid' : 'none';
-    if (s !== 'play') this.input.joy.on = false;
+    if (s !== 'play') this.input.releaseTouch();
+    this.checkOrientation();
     const ae = document.activeElement;
     if (ae && ae !== document.body && ae.tagName !== 'INPUT') ae.blur();
     if (s === 'menu') { this.audio.intensity = 0; }
@@ -136,9 +140,24 @@ export class App {
     const W = window.innerWidth, H = window.innerHeight;
     const cs = getComputedStyle(document.getElementById('safe'));
     const safe = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+    this.core.touchView = this.input.touch;
     this.core.resize(W, H);
+    this.checkOrientation();
     this.hud.resize(W, H, safe, this.save.settings.uiScale, this.input.touch);
     this.hud.keyLabels = this.keyLabels();
+  }
+  // Téléphone tenu en vertical pendant une partie : le jeu se joue en paysage, on propose de tourner l'écran
+  checkOrientation() {
+    const el = document.getElementById('rotate');
+    if (!el || !this.input) return;
+    const inGame = !!this.session && ['play', 'pause', 'levelup', 'revive'].includes(this.state);
+    const show = this.input.touch && inGame && window.innerHeight > window.innerWidth && !this.portraitOk;
+    if (show === el.classList.contains('on')) return;
+    el.classList.toggle('on', show);
+    if (show) {
+      this.input.releaseTouch();
+      if (this.state === 'play' && !this.overlay && !this.session.net) { this.rotPaused = true; this.pause(); }
+    } else if (this.rotPaused) { this.rotPaused = false; if (this.state === 'pause') this.resume(); }
   }
   keyLabels() {
     const K = this.save.settings.keys, co = this.coop;
@@ -222,7 +241,7 @@ export class App {
     this.showBanner('DÉFENSE DE BASE', 'flag', '#ffcb3d', 2.6, 'Protège le drapeau');
     if (!s.baseHelp) {
       s.baseHelp = true; persist(s);
-      this.hint = { text: this.input.touch ? 'Touche une construction en bas pour bâtir · Reste près d\'un arbre pour couper du bois' : 'Clic gauche : tirer · Clic droit ou C : couper du bois / réparer · 1-4 : construire · molette ou T : tourner', life: 14 };
+      this.hint = { text: this.input.touch ? 'Stick rouge : tirer · Touche une construction pour bâtir' : 'Clic gauche : tirer · Clic droit ou C : couper du bois / réparer · 1-4 : construire · molette ou T : tourner', life: 14 };
     }
   }
   // Partie en ligne : la simulation tourne sur le serveur
@@ -263,6 +282,7 @@ export class App {
     if (this.build) this.build.type = null;
     const bb = document.getElementById('buildBar'); if (bb) bb.classList.remove('on');
     this.session = null; this.coop = false;
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
     this.fx.clear(); this.fx.hideAll();
     for (const s of this.survivors) s.hide();
     this.audio.intensity = 0;
@@ -273,6 +293,7 @@ export class App {
     this.audio.init();
     if (a === 'pause') { if (this.state === 'play') this.pause(); else if (this.state === 'pause') this.resume(); return; }
     if (this.state !== 'play' || !this.session) return;
+    if (pid === 0) this.input.vibrate(12, this.save.settings.vib);
     if (this.session.net) { if (pid === 0) this.net.ability(a); return; }
     if (pid === 1 && !this.coop) return;
     const ok = this.session.ability(pid, a);
@@ -313,7 +334,9 @@ export class App {
       const inp = { mx, my, ax: 0, ay: 0, aim: false };
       const pad = this.input.padAim(pid, this.coop);
       const p = view.playerById(id);
+      const ta = pid === 0 && this.input.touch ? this.input.touchAim() : null;
       if (pad) { inp.ax = pad[0]; inp.ay = pad[1]; inp.aim = true; }
+      else if (ta) { inp.ax = ta[0]; inp.ay = ta[1]; inp.aim = true; }
       else if (pid === 0 && this.save.settings.aim === 'mouse' && !this.input.touch && this.input.mouse.in && p) {
         const g = this.core.groundAt(this.input.mouse.x, this.input.mouse.y, { x: 0, y: 0 });
         if (g) { inp.ax = g.x - p.x; inp.ay = g.y - p.y; inp.aim = Math.hypot(inp.ax, inp.ay) > 8; }
@@ -322,7 +345,8 @@ export class App {
         const bt = this.input.mouse.buttons, building = pid === 0 && !!this.build.type;
         inp.fire = pid === 0 && !building && (bt & 1) === 1 && this.input.mouse.in;
         inp.use = (pid === 0 && !building && (bt & 2) === 2) || this.input.pressed(pid === 0 ? ['KeyC'] : ['Numpad0']);
-        if (this.input.touch) { inp.auto = true; inp.use = true; }
+        // tactile : on tire en tenant le stick de tir (glisser = viser, toucher = visée auto) ; sinon on coupe / répare
+        if (this.input.touch && pid === 0) { const f = this.input.touchFire(); inp.fire = f; inp.auto = f && !inp.aim; inp.use = !f; }
         if (this.input.padFor && this.input.padFor(pid, this.coop)) {
           const pad = this.input.padFor(pid, this.coop);
           if (pad.buttons[7] && pad.buttons[7].pressed) inp.fire = true;
@@ -380,10 +404,10 @@ export class App {
     if (!T || !me) { if (this.hint) { this.hint.life -= dt; if (this.hint.life <= 0) this.hint = null; } return; }
     const K = this.save.settings.keys;
     const steps = [
-      { text: this.input.touch ? 'Glisse ton pouce pour te déplacer' : `Déplace-toi avec ${keyLabel(K.up[0])} ${keyLabel(K.left[0])} ${keyLabel(K.down[0])} ${keyLabel(K.right[0])} ou les flèches`, done: () => T.moved > 1.2 },
-      { text: 'Ton survivant tire tout seul', done: () => T.t > 4 },
+      { text: this.input.touch ? 'Joystick à gauche : déplace-toi' : `Déplace-toi avec ${keyLabel(K.up[0])} ${keyLabel(K.left[0])} ${keyLabel(K.down[0])} ${keyLabel(K.right[0])} ou les flèches`, done: () => T.moved > 1.2 },
+      { text: 'Ton survivant tire tout seul', sub: this.input.touch ? 'Glisse le stick rouge à droite pour viser' : '', done: () => T.t > 4 },
       { text: 'Ramasse les cristaux pour monter de niveau', done: () => me.lvl >= 2 && !me.opts },
-      { text: this.input.touch ? 'Touche le bouton bleu pour faire une roulade' : `${keyLabel(K.dash[0])} : roulade pour esquiver`, done: () => T.dashed },
+      { text: this.input.touch ? 'Bouton bleu : roulade pour esquiver' : `${keyLabel(K.dash[0])} : roulade pour esquiver`, done: () => T.dashed },
     ];
     T.t += dt;
     if (me.moving) T.moved = (T.moved || 0) + dt;
@@ -509,10 +533,11 @@ export class App {
         this.hud.world(view, this.fx, this.core, this.me);
         this.hud.draw({
           view, me: this.me, ts, fx: this.fx, core: this.core, coop: this.coop, touch: this.input.touch, mode: view.mode,
-          banner: this.banner, hint: this.hint, lvlFx: this.lvlFx, comboPop: this.comboPop, joy: this.input.joy,
+          banner: this.banner, hint: this.hint, lvlFx: this.lvlFx, comboPop: this.comboPop, input: this.input, press: this.input.pressFx,
           pending: S.net && me.opts && !this.menus.stripOpen, fpsOn: this.save.settings.fps, fpsVal: this.fpsS.v,
         });
-        this.input.abilityRects = this.hud.abilRects;
+        this.input.layout = this.hud.touchLayout;
+        this.placeBuildBar();
       } else if (this.save.settings.fps) { this.hud.text(Math.round(this.fpsS.v) + ' FPS', this.hud.W - 12, this.hud.H - 12, 13, '#fff', 'right', 3); }
     } finally { if (S && S.lerpOut) S.lerpOut(); }
   }
@@ -623,7 +648,9 @@ export class App {
       if (e.button === 0) this.placeBuild();
     });
     cv.addEventListener('wheel', e => { if (base() && this.build.type) { this.build.rot += Math.sign(e.deltaY) * Math.PI / 4; e.preventDefault(); } }, { passive: false });
-    cv.addEventListener('pointerup', e => { if (e.pointerType === 'touch' && base() && this.build.type) { this.input.mouse.x = e.clientX; this.input.mouse.y = e.clientY; this.input.mouse.in = true; this.placeBuild(); } });
+    // tactile : la construction suit le doigt et se pose quand on le lève
+    this.input.buildMode = () => !!(base() && this.build.type);
+    this.input.onPlace = (x, y) => { if (!base() || !this.build.type) return; this.input.mouse.x = x; this.input.mouse.y = y; this.input.mouse.in = true; this.placeBuild(); };
     window.addEventListener('keydown', e => {
       if (!base() || e.repeat) return;
       const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
@@ -671,6 +698,15 @@ export class App {
     for (const s of view.base.structs) { const d = Math.hypot(s.x - g.x, s.y - g.y); if (d < bd) { bd = d; best = s; } }
     if (best && view.base.demolish(me, best.id)) this.audio.play('click');
   }
+  // Au doigt : la barre de construction se cale entre le joystick et les boutons de capacités
+  placeBuildBar() {
+    const T = this.hud.touchLayout, bar = document.getElementById('buildBar');
+    const nb = T && T.buttons.find(b => b.id === 'nova');
+    const x = nb && this.session && this.session.view.base ? Math.round((T.joy.x + T.joy.r * 1.25 + nb.x - nb.r * 1.15) / 2) : null;
+    if (x === this._barX) return;
+    this._barX = x;
+    bar.style.left = x === null ? '' : x + 'px';
+  }
   updateBuildBar() {
     const bar = document.getElementById('buildBar');
     const v = this.state === 'play' && this.session && this.session.view.base;
@@ -680,8 +716,9 @@ export class App {
     if (key === this.buildBarKey) return;
     this.buildBarKey = key;
     const ICON = { wall: 'fence', wall2: 'brick-wall', spikes: 'triangle-alert', turret: 'crosshair' };
-    bar.innerHTML = BUILD_IDS.map((id, i) => { const B = BUILD[id]; return `<button data-b="${id}" class="${this.build.type === id ? 'sel' : ''}" ${v.wood < B.wood ? 'data-poor="1"' : ''}><kbd>${i + 1}</kbd>${icon(ICON[id] || 'hammer')}<b>${B.name}</b><span>${B.wood} ${icon('trees')}</span></button>`; }).join('') +
-      (v.phase === 'prep' ? `<button data-b="skip" class="skip"><kbd>N</kbd>${icon('play')}<b>Lancer la vague</b></button>` : '');
+    const short = this.input.touch;   // au doigt : noms courts (boutons compacts)
+    bar.innerHTML = BUILD_IDS.map((id, i) => { const B = BUILD[id]; return `<button data-b="${id}" class="${this.build.type === id ? 'sel' : ''}" ${v.wood < B.wood ? 'data-poor="1"' : ''}><kbd>${i + 1}</kbd>${icon(ICON[id] || 'hammer')}<b>${short ? B.name.split(' ')[0] : B.name}</b><span>${B.wood} ${icon('trees')}</span></button>`; }).join('') +
+      (v.phase === 'prep' ? `<button data-b="skip" class="skip"><kbd>N</kbd>${icon('play')}<b>${short ? 'Vague !' : 'Lancer la vague'}</b></button>` : '');
   }
 
   /* ---------- Scène du menu : feu de camp à la tombée de la nuit ---------- */

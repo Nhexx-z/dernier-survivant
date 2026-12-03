@@ -1,0 +1,13 @@
+{
+  "name": "Dernier Survivant",
+  "short_name": "Survivant",
+  "description": "Survie zombie en 3D : solo, coop et mode classé.",
+  "start_url": "./play.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b2a1d",
+  "theme_color": "#1b2a1d",
+  "lang": "fr",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

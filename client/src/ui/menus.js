@@ -61,7 +61,13 @@ export class Menus {
   }
   tryFullscreen() {
     if (!this.app.input.touch) return;
-    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) { /* rien */ }
+    // plein écran puis écran bloqué à l'horizontale (navigateurs qui le permettent : Android)
+    const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* rien */ } };
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {});
+      else lock();
+    } catch (e) { /* rien */ }
   }
   toast(msg, ic = 'info', kind = '') {
     const box = $('toasts');

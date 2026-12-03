@@ -30,7 +30,8 @@ Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu cho
 | **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
 | **Compétitif** | Arène partagée ; les victimes remplissent une jauge de malédiction qui envoie une meute vers le rival en tête ; dernier debout gagnant ; MMR façon Elo multi-joueurs ; 6 rangs ; historique ; classement public |
 | **Graphismes** | Direction artistique peinte « fin d'été » : herbe en brins individuels qui ondule au vent et s'écarte au passage, fleurs sauvages en massifs, rochers et arbres stylisés en plusieurs variantes, sol peint (chemins, dunes, litière), particules d'ambiance par lieu ; zombies animés par shader (un seul appel GPU pour toute la horde), 5 profils de qualité dont un mode automatique |
-| **Interface** | Icônes vectorielles (Lucide + icônes maison), aucun emoji, touches modifiables, visée souris ou automatique, manettes, échelle d'interface, version tactile |
+| **Interface** | Icônes vectorielles (Lucide + icônes maison), aucun emoji, touches modifiables, visée souris ou automatique, manettes, échelle d'interface |
+| **Téléphone** | Jeu en paysage : joystick à gauche, stick de tir à droite (glisser = viser, toucher = tir auto), super et capacités autour du pouce, construction au doigt ; écran bloqué à l'horizontale et installable en plein écran (Android) |
 | **Site** | Page d'accueil, présentation, captures réelles, classement, accès direct au jeu et au multijoueur |
 
 ## Démarrage rapide
@@ -122,7 +123,7 @@ npm test                         # simulation (13) + serveur multijoueur (8) : ~
 npm run build && npm start &     # puis, avec Playwright installé :
 node tests/e2e/smoke.mjs         # parcours complet en solo dans un vrai navigateur
 node tests/e2e/online.mjs        # deux navigateurs qui jouent ensemble en ligne
-node tests/e2e/mobile.mjs        # téléphone en portrait et en paysage
+node tests/e2e/mobile.mjs        # téléphone : deux doigts, capacités, construction, invite de rotation
 node tests/e2e/base.mjs          # mode Défense de base (construction, tir manuel, bois, vague)
 ```
 

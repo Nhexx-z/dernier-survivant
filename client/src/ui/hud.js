@@ -11,7 +11,8 @@ export class Hud {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.W = 1; this.H = 1; this.DPR = 1; this.S = 1; this.safe = { t: 0, r: 0, b: 0, l: 0 };
-    this.abilRects = []; this.PJ = { x: 0, y: 0, ok: true };
+    this.PJ = { x: 0, y: 0, ok: true };
+    this.touchLayout = null;       // commandes tactiles en pixels CSS (lues par Input)
     this.fps = { t: 0, n: 0, v: 0 };
     this.dark = false;
   }
@@ -260,11 +261,12 @@ export class Hud {
       c.restore();
       c.globalAlpha = 1;
     }
-    this.abilities(p, view, ts, touch, coop, W, H, B);
+    if (touch) { this.layoutTouch(W, H); this.touchControls(st, p); } else this.touchLayout = null;
+    this.abilities(p, view, ts, touch, coop, W, H, B, st.press);
     // Radar
     if (!touch) this.radar(view, me, L, B, mode, core);
     // Améliorations en attente (mode en ligne : non bloquant)
-    if (pending) this.text(`AMÉLIORATION PRÊTE — touches 1, 2, 3`, W / 2, H - 150, 15, '#ffcb3d', 'center', 4);
+    if (pending) this.text('AMÉLIORATION PRÊTE' + (touch ? '' : ' — touches 1, 2, 3'), W / 2, H - 150, 15, '#ffcb3d', 'center', 4);
     // Aide de début de partie
     if (st.hint) {
       c.globalAlpha = clamp(st.hint.life, 0, 1);
@@ -272,15 +274,7 @@ export class Hud {
       if (st.hint.sub) this.text(st.hint.sub, W / 2, H * 0.66 + 28, mob ? 14 : 16, '#ffe9a8', 'center', 4);
       c.globalAlpha = 1;
     }
-    // Joystick tactile
     c.setTransform(this.DPR, 0, 0, this.DPR, 0, 0);
-    const j = st.joy;
-    if (j && j.on) {
-      const dx = j.x - j.ox, dy = j.y - j.oy, l = Math.hypot(dx, dy), k = l > 50 ? 50 / l : 1;
-      c.fillStyle = 'rgba(255,255,255,0.22)'; c.strokeStyle = OL; c.lineWidth = 3;
-      c.beginPath(); c.arc(j.ox, j.oy, 54, 0, TAU); c.fill(); c.stroke();
-      c.fillStyle = '#ffcb3d'; c.beginPath(); c.arc(j.ox + dx * k, j.oy + dy * k, 25, 0, TAU); c.fill(); c.stroke();
-    }
     if (st.fpsOn) this.text(Math.round(st.fpsVal) + ' FPS', this.W - 12, this.H - 12, 13, '#fff', 'right', 3);
   }
   // Défense de base : vague, compte à rebours, drapeau, bois, direction des hordes, progression de la coupe
@@ -322,29 +316,30 @@ export class Hud {
     }
     return wy + 44;
   }
-  abilities(p, view, ts, touch, coop, W, H, B) {
+  abilities(p, view, ts, touch, coop, W, H, B, press) {
     const c = this.ctx, am = (1 - 0.08 * (p.perm?.ultcd || 0)) * (1 - 0.1 * (p.up.focus || 0));
-    const pos = {};
+    const pos = {}, now = performance.now();
     if (touch) {
-      const big = 80, sm = 60, R0 = 100, cx = W - this.safe.r / this.S - 22 - big / 2, cy = B - 10 - big / 2;
-      pos.dash = [cx - big / 2, cy - big / 2, big];
-      const angs = { nova: -Math.PI / 2, over: -Math.PI * 3 / 4, hole: Math.PI };
-      for (const id in angs) pos[id] = [cx + Math.cos(angs[id]) * R0 - sm / 2, cy + Math.sin(angs[id]) * R0 - sm / 2, sm];
+      for (const id in this.tl.pos) { const b = this.tl.pos[id]; pos[id] = [b.x - b.r, b.y - b.r, b.r * 2]; }
     } else {
       const s = 60, g = 14, tw = ABIL.length * s + (ABIL.length - 1) * g, x0 = (W - tw) / 2, y0 = B - s - 18;
       ABIL.forEach((a, i) => { pos[a.id] = [x0 + i * (s + g), y0, s]; });
     }
-    this.abilRects = [];
     const keys = this.keyLabels || {};
     for (const a of ABIL) {
       const [x, y, s] = pos[a.id];
-      this.abilRects.push({ id: a.id, x: x * this.S, y: y * this.S, s: s * this.S });
       let ready, rem = 0, full = 1;
       if (a.id === 'nova') ready = p.charge >= 100;
       else if (a.id === 'dash') { rem = p.dashCd; full = ABIL_CD.dash * am; ready = rem <= 0; }
       else if (a.id === 'over') { rem = p.abOver; full = ABIL_CD.over * am; ready = rem <= 0; }
       else { rem = p.abHole; full = ABIL_CD.hole * am; ready = rem <= 0; }
-      const cx = x + s / 2, cy = y + s / 2, R = s / 2, pulse = ready ? 1 + 0.04 * Math.sin(ts * 7) : 1;
+      const cx = x + s / 2, cy = y + s / 2, R = s / 2, pt = press && press[a.id] ? (now - press[a.id]) / 160 : 1;
+      const pulse = (ready ? 1 + 0.04 * Math.sin(ts * 7) : 1) * (pt < 1 ? 0.86 + 0.14 * pt : 1);
+      // super prête (Méga-Bombe) : halo doré qui pulse
+      if (a.id === 'nova' && ready) {
+        c.strokeStyle = `rgba(255,214,61,${0.45 + 0.35 * Math.sin(ts * 6)})`; c.lineWidth = 7;
+        c.beginPath(); c.arc(cx, cy, R * pulse + 7, 0, TAU); c.stroke();
+      }
       c.fillStyle = OL; c.beginPath(); c.arc(cx, cy + 3.5, R * pulse, 0, TAU); c.fill();
       c.fillStyle = ready ? a.col : '#c9ccd6'; c.beginPath(); c.arc(cx, cy, R * pulse, 0, TAU); c.fill();
       if (a.id === 'nova' && !ready) {
@@ -359,7 +354,7 @@ export class Hud {
       c.globalAlpha = ready ? 1 : 0.6;
       this.icon(a.icon, cx - s * 0.24, cy - s * 0.24, s * 0.48, '#ffffff', 2.4);
       c.globalAlpha = 1;
-      if (!ready) this.text(a.id === 'nova' ? Math.floor(p.charge) + '%' : String(Math.ceil(rem)), cx, cy + 1, 18, '#fff', 'center', 4.5);
+      if (!ready) this.text(a.id === 'nova' ? Math.floor(p.charge) + '%' : String(Math.ceil(rem)), cx, cy + 1, s < 64 ? 16 : 18, '#fff', 'center', 4.5);
       if (a.id === 'over' && p.overT > 0) this.bar(x + 4, y - 14, s - 8, 10, p.overT / 6, '#ffb199', '#ff5a5f');
       if (!touch && keys[a.id]) {
         c.font = '12px ' + FONT;
@@ -369,6 +364,76 @@ export class Hud {
         this.text(keys[a.id], cx, y + s + 3.5, 12, OL, 'center');
       }
     }
+  }
+  /* ---------- Commandes tactiles (paysage) ---------- */
+  // Joystick à gauche, stick de tir en bas à droite, capacités en arc autour du stick (unités HUD → pixels CSS pour Input)
+  layoutTouch(W, H) {
+    const S = this.S, sf = this.safe;
+    const R = W - sf.r / S - 12, B = H - sf.b / S - 10, L = sf.l / S + 12;
+    const ax = R - 74, ay = B - 62, ar = 54, arc = 122;
+    // angles en degrés (écran, y vers le bas) : super à gauche, roulade en haut à gauche, puis tornade et rage au-dessus
+    const BTN = { nova: [188, 41], dash: [228, 33], hole: [262, 28], over: [294, 28] };
+    const pos = {};
+    for (const id in BTN) { const [deg, r] = BTN[id], g = deg * Math.PI / 180; pos[id] = { x: ax + Math.cos(g) * arc, y: ay + Math.sin(g) * arc, r }; }
+    const jx = L + 82, jy = B - 72, jr = 58;
+    this.tl = { ax, ay, ar, jx, jy, jr, pos };
+    this.touchLayout = {
+      split: this.W * 0.5,
+      atk: { x: ax * S, y: ay * S, r: ar * S },
+      joy: { x: jx * S, y: jy * S, r: jr * S },
+      buttons: Object.keys(pos).map(id => ({ id, x: pos[id].x * S, y: pos[id].y * S, r: pos[id].r * S })),
+    };
+  }
+  stickKnob(x, y, r, c1, c2) {
+    const c = this.ctx;
+    c.fillStyle = OL; c.beginPath(); c.arc(x, y + 3.5, r, 0, TAU); c.fill();
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, c1); g.addColorStop(1, c2);
+    c.fillStyle = g; c.strokeStyle = OL; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(x - r * 0.25, y - r * 0.45, r * 0.42, r * 0.18, -0.4, 0, TAU); c.fill();
+  }
+  touchControls(st, p) {
+    const c = this.ctx, T = this.tl, S = this.S, inp = st.input;
+    if (!inp) return;
+    // repère de visée au sol (bande qui part du survivant)
+    const a = inp.atk, aim = inp.touchAim();
+    if (aim && !p.down) this.aimGuide(st, p, aim);
+    // joystick de déplacement : fantôme au repos, sous le pouce quand on le touche
+    const j = inp.joy;
+    let jx = T.jx, jy = T.jy, kx = 0, ky = 0;
+    if (j.on) {
+      jx = j.ox / S; jy = j.oy / S;
+      const dx = (j.x - j.ox) / S, dy = (j.y - j.oy) / S, l = Math.hypot(dx, dy), m = T.jr * 0.8, k = l > m ? m / l : 1;
+      kx = dx * k; ky = dy * k;
+    }
+    c.globalAlpha = j.on ? 1 : 0.5;
+    c.fillStyle = 'rgba(31,34,51,0.3)'; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 3;
+    c.beginPath(); c.arc(jx, jy, T.jr, 0, TAU); c.fill(); c.stroke();
+    this.stickKnob(jx + kx, jy + ky, 25, '#bfe3ff', '#3f8ee8');
+    c.globalAlpha = 1;
+    // stick de tir
+    let ox = 0, oy = 0;
+    if (a.on) {
+      const dx = (a.x - a.ox) / S, dy = (a.y - a.oy) / S, l = Math.hypot(dx, dy), m = T.ar * 0.85, k = l > m ? m / l : 1;
+      ox = dx * k; oy = dy * k;
+    }
+    const firing = inp.touchFire();
+    c.fillStyle = firing ? 'rgba(255,79,94,0.38)' : 'rgba(31,34,51,0.3)'; c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 3;
+    c.beginPath(); c.arc(T.ax, T.ay, T.ar, 0, TAU); c.fill(); c.stroke();
+    this.stickKnob(T.ax + ox, T.ay + oy, 30, '#ffb0a8', '#e63946');
+    this.icon('crosshair', T.ax + ox - 14, T.ay + oy - 14, 28, '#ffffff', 2.6);
+  }
+  aimGuide(st, p, dir) {
+    const c = this.ctx, core = st.core, PJ = this.PJ;
+    const len = 300, nx = -dir[1], ny = dir[0];
+    const at = (d, w) => [p.x + dir[0] * d + nx * w, p.y + dir[1] * d + ny * w];
+    const pts = [at(30, 15), at(len, 24), at(len + 34, 0), at(len, -24), at(30, -15)];
+    c.setTransform(this.DPR, 0, 0, this.DPR, 0, 0);
+    c.beginPath();
+    pts.forEach(([x, y], i) => { core.project(x, 3, y, PJ); if (i) c.lineTo(PJ.x, PJ.y); else c.moveTo(PJ.x, PJ.y); });
+    c.closePath();
+    c.fillStyle = 'rgba(255,255,255,0.2)'; c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 2.2; c.lineJoin = 'round'; c.stroke();
+    this.scaled();
   }
   radar(view, me, L, B, mode, core) {
     const c = this.ctx, R = 58, cx = L + R, cy = B - R - 4, scale = R / 1300;
