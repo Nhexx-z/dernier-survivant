@@ -34,7 +34,8 @@ async function player(name) {
 }
 const A = await player('Ana' + tag), B = await player('Ben' + tag);
 step('comptes créés');
-process.on('unhandledRejection', async e => { console.log('ERREUR', e.message.split('\n')[0]); await A.screenshot({ path: OUT + 'social-fail-A.png' }).catch(() => {}); await B.screenshot({ path: OUT + 'social-fail-B.png' }).catch(() => {}); process.exit(1); });
+const fail = async e => { console.log('ERREUR', e.message.split('\n')[0]); await A.screenshot({ path: OUT + 'social-fail-A.png' }).catch(() => {}); await B.screenshot({ path: OUT + 'social-fail-B.png' }).catch(() => {}); process.exit(1); };
+process.on('unhandledRejection', fail); process.on('uncaughtException', fail);
 
 // Ana ajoute Ben
 await A.click('#bFriends');
@@ -83,11 +84,11 @@ await B.click('#pFriends [data-inv]');
 const join = A.locator('.toast.act button');
 await join.waitFor({ timeout: 20000 });
 const invText = await A.textContent('.toast.act');
-await A.screenshot({ path: OUT + 'social-invitation.png' });
-await join.click();
+await join.click(); // cliquer avant la capture : la capture en rendu logiciel est lente
 check(invText.includes('Ben' + tag), 'invitation reçue par Ana');
 await A.waitForFunction(() => window.__app.net.room && window.__app.net.room.players.length === 2, null, { timeout: 20000, polling: 250 });
 check(await A.evaluate(() => window.__app.overlay) === 'pLobby', 'Ana est dans le salon de Ben');
+await A.screenshot({ path: OUT + 'social-salon.png' });
 
 console.log(checks.join('\n'));
 console.log('ERREURS :', errors.length ? errors.join('\n') : 'aucune');

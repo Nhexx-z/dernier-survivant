@@ -87,7 +87,7 @@ export class Menus {
     }
     box.appendChild(t);
     while (box.children.length > 4) box.firstChild.remove();
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, action ? 15000 : 3600);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, action ? 30000 : 3600);
   }
   panel(id) { return $(id).querySelector('.panel'); }
   head(title, ic) { return `<div class="ptitle">${ic ? `<span style="width:40px;height:40px;display:grid;place-items:center;background:var(--yellow);border:3px solid var(--ol);border-radius:12px">${icon(ic)}</span>` : ''}<h2>${title}</h2><button class="close" data-close aria-label="Fermer">${icon('x')}</button></div>`; }
