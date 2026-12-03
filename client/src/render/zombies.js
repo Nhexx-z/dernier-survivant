@@ -143,7 +143,11 @@ export class Zombies {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vEmis; varying float vFlash;')
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vTint;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vFlash);')
-        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vEmis + vec3(vFlash * 0.5);');
+        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vEmis + vec3(vFlash * 0.5);')
+        // liseré froid sur les contours : les zombies se détachent de l'herbe
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          totalEmissiveRadiance += vec3(0.55, 0.75, 0.6) * (0.35 + diffuseColor.rgb) * smoothstep(0.5, 1.0, rimK) * 0.45;`);
     };
     // Matériau d'ombre portée avec le même squelette
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

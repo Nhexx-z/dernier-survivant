@@ -6,6 +6,24 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { model } from './assets.js';
 import { LOOKS } from '../../../shared/data.js';
 
+/**
+ * Liseré de lumière sur les contours (lisibilité des personnages dans l'herbe et la nuit).
+ * Ajouté au shader standard ; s'enchaîne avec un éventuel onBeforeCompile existant.
+ */
+export function addRim(mat, color, k) {
+  const prev = mat.onBeforeCompile, rim = new THREE.Color(color).multiplyScalar(k);
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uRim = { value: rim };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        totalEmissiveRadiance += uRim * diffuseColor.rgb * smoothstep(0.45, 1.0, rimK) * 1.6;`);
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+  mat.customProgramCacheKey = () => key() + '|rim';
+}
+
 export const SCALE = 28.5; // 1 mètre (Blender) = 28,5 unités de jeu
 const LOWER = new Set(['root', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -35,6 +53,7 @@ class Rig {
         o.material = o.material.clone();
         o.material.envMapIntensity = 1;
         o.material.side = THREE.DoubleSide; // vêtements en couches simples : l'intérieur des manches reste visible
+        addRim(o.material, 0xffe2b0, 0.55);
         this.mats.push(o.material);
         o.frustumCulled = false;
       }

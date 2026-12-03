@@ -289,7 +289,7 @@ def preview(path, target=(0, 0, 0.9), dist=3.2, el=10, az=-25, res=(640, 800), s
     bpy.ops.render.render(write_still=True)
 
 
-def export_glb(path, objs=None, anim=True, draco=False):
+def export_glb(path, objs=None, anim=True, draco=False, vertex_color=None):
     bpy.ops.object.select_all(action='DESELECT')
     if objs:
         for o in objs:
@@ -297,6 +297,9 @@ def export_glb(path, objs=None, anim=True, draco=False):
     kw = dict(filepath=path, export_format='GLB', use_selection=bool(objs), export_apply=False,
               export_animations=anim, export_skins=True, export_yup=True, export_texcoords=True, export_normals=True,
               export_materials='EXPORT', export_image_format='WEBP', export_cameras=False, export_lights=False)
+    if vertex_color:
+        kw['export_vertex_color'] = vertex_color
+        kw['export_all_vertex_colors'] = True
     try:
         bpy.ops.export_scene.gltf(**kw)
     except TypeError:

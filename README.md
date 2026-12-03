@@ -29,7 +29,7 @@ Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu cho
 | **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance |
 | **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
 | **Compétitif** | Arène partagée ; les victimes remplissent une jauge de malédiction qui envoie une meute vers le rival en tête ; dernier debout gagnant ; MMR façon Elo multi-joueurs ; 6 rangs ; historique ; classement public |
-| **Graphismes** | Three.js : zombies animés par shader (un seul appel GPU pour toute la horde), survivant articulé, herbe instanciée, ciel dynamique, post-traitement (bloom, étalonnage), 5 profils de qualité dont un mode automatique |
+| **Graphismes** | Direction artistique peinte « fin d'été » : herbe en brins individuels qui ondule au vent et s'écarte au passage, fleurs sauvages en massifs, rochers et arbres stylisés en plusieurs variantes, sol peint (chemins, dunes, litière), particules d'ambiance par lieu ; zombies animés par shader (un seul appel GPU pour toute la horde), 5 profils de qualité dont un mode automatique |
 | **Interface** | Icônes vectorielles (Lucide + icônes maison), aucun emoji, touches modifiables, visée souris ou automatique, manettes, échelle d'interface, version tactile |
 | **Site** | Page d'accueil, présentation, captures réelles, classement, accès direct au jeu et au multijoueur |
 
@@ -60,7 +60,7 @@ shared/   simulation du jeu commune au navigateur et au serveur (aucun accès au
 client/   site + jeu (Vite, Three.js) : rendu, interface, son, réseau
 server/   Node.js : fichiers statiques, API REST (comptes, classement), WebSocket (/ws)
 tests/    tests unitaires, d'intégration serveur et de bout en bout (Playwright)
-tools/    génération des modèles (Blender) et des textures
+tools/    génération des modèles (Blender) et de l'atlas de feuillage
 docs/     audit, architecture, direction artistique
 ```
 
@@ -70,7 +70,7 @@ docs/     audit, architecture, direction artistique
   - interpolation des autres entités ;
   - prédiction et correction de son propre déplacement ;
   - reconnexion avec jeton de reprise.
-- **Graphismes** : personnages, zombies, armes et décors sont modélisés, texturés, riggés et animés par des scripts Blender (`tools/assets/`), exportés en glTF. Les zombies sont rendus par instanciation avec animation squelettique sur le GPU (une texture de poses). Sol en matériaux PBR mélangés, ciel physique, éclairage IBL, ombres, occlusion ambiante (GTAO).
+- **Graphismes** : personnages, zombies, armes et décors sont modélisés, texturés, riggés et animés par des scripts Blender (`tools/assets/`), exportés en glTF. Les zombies sont rendus par instanciation avec animation squelettique sur le GPU (une texture de poses). Aucune texture photo : le sol, l'herbe, les fleurs, les rochers et le feuillage sont peints par des shaders à partir d'une palette par lieu (`client/src/render/style.js`) ; un champ calculé sur le GPU (densité d'herbe, chemins, empreintes des décors, herbe écrasée par les personnages) relie le tout (`nature.js`). Le relief est peint par les normales : le sol reste plat pour le gameplay. Ciel physique, ombres, occlusion ambiante (GTAO), ombres de nuages.
 - Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Audit initial : [docs/AUDIT.md](docs/AUDIT.md). Direction artistique : [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 
 ## Configuration (variables d'environnement)
@@ -132,12 +132,12 @@ Il faut le module Python `bpy` (Blender 4.2, Python 3.11), `numpy`, `pillow` et 
 
 ```bash
 python3.11 -m venv .blender && .blender/bin/pip install bpy==4.2.0 pillow scikit-image
-.blender/bin/python tools/assets/textures.py      # textures PBR → client/public/tex
+.blender/bin/python tools/assets/foliage_tex.py   # atlas de feuillage peint → client/public/tex
 .blender/bin/python tools/assets/characters.py    # survivants → client/public/models
 .blender/bin/python tools/assets/zombies.py
 .blender/bin/python tools/assets/weapons.py
-.blender/bin/python tools/assets/props.py
-npm run models:optimize                           # compression meshopt des modèles animés
+.blender/bin/python tools/assets/props.py        # décors (avec la nature stylisée de nature.py)
+npm run models:optimize                           # compression meshopt des modèles
 ```
 
 ## Sécurité

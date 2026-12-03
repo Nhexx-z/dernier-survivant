@@ -1,5 +1,5 @@
 """Décors (Blender) → client/public/models/props.glb. Chaque objet racine porte le nom du type de décor du jeu.
-Les matériaux sont seulement nommés : le jeu y associe ses textures PBR (client/public/tex) et ses shaders (vent)."""
+Les matériaux sont seulement nommés : le jeu leur applique ses shaders peints (palette du lieu, vent)."""
 import os
 import sys
 import math
@@ -10,6 +10,7 @@ import bmesh
 from mathutils import Vector, Matrix, Euler, noise
 import blib as B
 import bake as K
+import nature as NAT
 
 B.reset()
 MATS = {}
@@ -189,7 +190,6 @@ def tree(name, h=4.6, seed=1, autumn=False):
     parts.append(cards('leaves', tops, 22, 1.05, mat('deadleaves' if autumn else 'leaves', '#4a7a2a'), r, normal_from=(0, 0, h * 0.75)))
     return finish(name, parts)
 
-OUT.append(tree('tree', 4.6, 1))
 
 def pine(name, h=6.0, seed=2):
     r = random.Random(seed)
@@ -227,7 +227,6 @@ def pine(name, h=6.0, seed=2):
     parts.append(j)
     return finish(name, parts)
 
-OUT.append(pine('pine'))
 
 def deadtree(name, seed=3):
     r = random.Random(seed)
@@ -241,7 +240,6 @@ def deadtree(name, seed=3):
         parts.append(put(branch('tw', en, en2, 0.03, 0.008, seg=5, rings=3, wobble=0.1, seed=seed + i + 9), mat('deadbark'), 1.0, 'cyl'))
     return finish(name, parts)
 
-OUT.append(deadtree('deadtree'))
 
 def bush(name, seed=4, berries=True):
     r = random.Random(seed)
@@ -257,7 +255,6 @@ def bush(name, seed=4, berries=True):
             parts.append(b)
     return finish(name, parts)
 
-OUT.append(bush('bush'))
 
 def fern(name, seed=5):
     r = random.Random(seed)
@@ -283,20 +280,6 @@ def fern(name, seed=5):
     B.set_mat(o, mat('fern', '#3a6a22'))
     return finish(name, [o])
 
-OUT.append(fern('fern'))
-
-# ---------------- rochers
-OUT.append(finish('rock', [rock('r1', 0.62, 3), rock('r2', 0.32, 5)]))
-OUT[-1].data.transform(Matrix.Identity(4))
-r2 = bpy.data.objects.get('rock')
-for v in r2.data.vertices:
-    pass
-OUT.append(finish('sandrock', [rock('s1', 0.68, 9, 0.55, 'sandrock'), rock('s2', 0.3, 11, 0.6, 'sandrock')]))
-
-# déplace le petit rocher à côté du grand
-for name, off in (('rock', (0.55, 0.3, 0)), ('sandrock', (-0.6, 0.2, 0))):
-    o = bpy.data.objects[name]
-    pass
 
 # ---------------- bois
 def stump(name):
@@ -309,7 +292,6 @@ def stump(name):
     parts.append(top)
     return finish(name, parts)
 
-OUT.append(stump('stump'))
 
 def log(name):
     o = B.prim('cyl', 'lg', loc=(0, 0, 0.3), rot=(0, math.pi / 2, 0), seg=14, r1=0.3, r2=0.28, depth=2.2)
@@ -322,7 +304,6 @@ def log(name):
         p.material_index = 0
     return finish(name, [o, m])
 
-OUT.append(log('log'))
 
 def mushroom(name):
     parts = []
@@ -339,7 +320,6 @@ def mushroom(name):
             B.set_mat(sp, mat('spot', '#f0ead8')); parts.append(sp)
     return finish(name, parts)
 
-OUT.append(mushroom('mushroom'))
 
 def crate(name):
     parts = [put(B.prim('cube', 'c', size=(0.44, 0.44, 0.44), loc=(0, 0, 0.45)), mat('wood', '#7a5532'), 0.9)]
@@ -448,7 +428,6 @@ def cactus(name):
     B.set_mat(fl, mat('flower', '#e0507a'))
     return finish(name, [o, fl])
 
-OUT.append(cactus('cactus'))
 
 def skull(name):
     c = B.prim('sphere', 'c', size=(0.16, 0.2, 0.14), loc=(0, 0, 0.12))
@@ -492,7 +471,6 @@ def drybush(name, seed=12):
     B.set_mat(o, mat('straw'))
     return finish(name, [o])
 
-OUT.append(drybush('drybush'))
 
 # ---------------- ville
 def car(name):
@@ -592,13 +570,12 @@ def dumpster(name):
 
 OUT.append(dumpster('dumpster'))
 
-# déplacements des petits éléments (rochers secondaires)
-for nm, sel, off in (('rock', 'small', (0.5, 0.35, 0)), ('sandrock', 'small', (-0.6, 0.25, 0))):
-    pass
+# nature stylisée (rochers, arbres, buissons, détails de sol) : voir nature.py
+OUT += NAT.build()
 
-B.export_glb(os.path.join(B.MODELS, 'props.glb'), OUT, anim=False)
+B.export_glb(os.path.join(B.MODELS, 'props.glb'), OUT, anim=False, vertex_color='MATERIAL')
 print('props', len(OUT), sum(len(p.vertices) - 2 for o in OUT for p in o.data.polygons), 'triangles')
 if os.environ.get('PREVIEW'):
     for i, o in enumerate(OUT):
-        o.location = ((i % 7) * 5.0, (i // 7) * 5.0, 0)
-    B.preview(os.environ['PREVIEW'] + 'props.jpg', target=(15, 7.5, 0.8), dist=30, el=35, az=-10, res=(1400, 900), samples=12, lens=40)
+        o.location = ((i % 9) * 4.0, (i // 9) * 4.0, 0)
+    B.preview(os.environ['PREVIEW'] + 'props.jpg', target=(16, 12, 0.8), dist=42, el=40, az=-10, res=(1600, 1100), samples=12, lens=40)

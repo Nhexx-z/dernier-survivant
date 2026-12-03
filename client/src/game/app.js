@@ -1,7 +1,10 @@
 // Application : chargement, boucle principale, caméra, vitrine du menu, parties locales et en ligne.
 import * as THREE from 'three';
 import { Core } from '../render/core.js';
-import { Ground, Grass } from '../render/ground.js';
+import { Ground } from '../render/ground.js';
+import { Nature, Grass } from '../render/nature.js';
+import { Flora } from '../render/flora.js';
+import { Motes } from '../render/motes.js';
 import { Props, preloadProps } from '../render/props.js';
 import { Zombies, preloadZombies } from '../render/zombies.js';
 import { Survivor, preloadSurvivor } from '../render/survivor.js';
@@ -55,14 +58,19 @@ export class App {
       const mobile = matchMedia('(pointer: coarse)').matches;
       this.core = new Core(document.getElementById('gl'), { mobile });
       this.setLoad(0.25); await tick();
-      this.ground = new Ground(this.core);
-      this.grass = new Grass(this.core);
-      this.props = new Props(this.core);
+      this.nature = new Nature(this.core);
+      this.core.noiseTex = this.nature.noise;
+      this.ground = new Ground(this.core, this.nature);
+      this.grass = new Grass(this.core, this.nature);
+      this.flora = new Flora(this.core, this.nature);
+      this.motes = new Motes(this.core, this.nature);
+      this.props = new Props(this.core, this.nature);
+      this.movers = new Float32Array(700 * 4);
       this.setLoad(0.45); await tick();
       this.zombies = new Zombies(this.core);
       this.fx = new Fx(this.core);
       this.survivors = [new Survivor(this.core.scene)];
-      this.baseGfx = new BaseGfx(this.core);
+      this.baseGfx = new BaseGfx(this.core, this.props);
       this.build = { type: null, rot: 0 };
       this.buildShowcase();
       this.setLoad(0.55, 'Chargement des modèles…');
@@ -154,7 +162,7 @@ export class App {
     const id = q === 'auto' ? (mobile ? 'medium' : 'high') : q;
     this.perf.level = 0; this.perf.t = 0; this.perf.n = 0;
     this.core.setQuality(id, true);
-    this.grass.setMap(this.currentMap().id, this.core.q.grass);
+    this.grass.setMap(this.currentMap().id);
     this.zombies.setShadows(this.core.q.shadows >= 4096);
   }
   // Qualité automatique : si le PC peine (< 50 FPS pendant 4 s), on descend d'un cran
@@ -168,7 +176,7 @@ export class App {
     const order = ['ultra', 'high', 'medium', 'low'], i = order.indexOf(this.core.qualityId);
     if (i < order.length - 1) {
       this.core.setQuality(order[i + 1], true);
-      this.grass.setMap(this.currentMap().id, this.core.q.grass);
+      this.grass.setMap(this.currentMap().id);
       this.menus.toast('Qualité : ' + this.core.q.label, 'monitor', 'info');
     }
   }
@@ -511,7 +519,8 @@ export class App {
   updateWorld3D(ts, warm, dt = 0) {
     const core = this.core, S = this.session, map = this.currentMap();
     this.ground.setMap(map.id);
-    if (this.grassMap !== map.id) { this.grassMap = map.id; this.grass.setMap(map.id, core.q.grass); }
+    if (this.grassMap !== map.id) { this.grassMap = map.id; this.grass.setMap(map.id); }
+    this.nature.setMap(map.id); this.flora.setMap(map.id); this.motes.setMap(map.id);
     const baseV = S && S.view.base;
     this.props.setMap(map.id, baseV ? 340 : 150);
     let night;
@@ -532,11 +541,14 @@ export class App {
       core.camera.position.set(core.camT.x + sx, Math.sin(CAM_EL) * d, core.camT.z + Math.cos(CAM_EL) * d + sz);
       core.camera.lookAt(core.camT.x + sx, 0, core.camT.z + sz);
       night = nightAt(view.map, view.t);
-      this.ground.update(); this.grass.update(ts);
+      this.ground.update(); this.grass.update(core.qualityId); this.flora.update(core.qualityId);
+      this.nature.update(ts, dt || 0.016, this.movers, this.fillMovers(view));
+      this.props.setSeeThrough(view.players.filter(q => !q.out));
       if (baseV) { const rem = baseV.w.props.removed; this.props.update(pr => rem.has(pr.key), ts, baseV.removedVer); }
       else this.props.update(null, ts);
       core.setAtmosphere(map.id, night, ts);
       this.props.updateLights(night, core.camT.x, core.camT.z);
+      this.motes.update(core.camT.x, core.camT.z, night);
       this.updateLights(night, me);
       this.zombies.update(view.enemies, this.fx.corpses, ts, view.players);
       // Survivants
@@ -555,11 +567,14 @@ export class App {
       this.baseGfx.hide();
       night = Math.max(nightAt(map, 0), 0.68);
       this.menuCamera(ts, dt);
-      this.ground.update(); this.grass.update(ts);
+      this.ground.update(); this.grass.update(core.qualityId); this.flora.update(core.qualityId);
+      this.nature.update(ts, dt || 0.016, this.movers, 0);
       const SH = this.show;
+      this.props.setSeeThrough(null);
       this.props.update(pr => pr.y > SH.z - 90 && Math.abs(pr.x - SH.x) < 260, ts);
       core.setAtmosphere(map.id, night, ts);
       this.props.updateLights(night, SH.x, SH.z);
+      this.motes.update(SH.x, SH.z, night);
       this.updateLights(night, null);
       this.updateDecor(dt);
       this.zombies.update(this.show.decor, null, ts);
@@ -568,6 +583,16 @@ export class App {
     }
     void warm;
     return night;
+  }
+  // Personnages qui couchent l'herbe : [x, z, rayon, force] pour chaque survivant, zombie et corps au sol
+  fillMovers(view) {
+    const M = this.movers, cx = this.core.camT.x, cz = this.core.camT.z, hx = this.core.viewHX + 100, hz = this.core.viewHZ + 100;
+    let n = 0;
+    const add = (x, z, r, s) => { if (n < 700 && Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) { const i = n * 4; M[i] = x; M[i + 1] = z; M[i + 2] = r; M[i + 3] = s; n++; } };
+    for (const p of view.players) if (!p.out) add(p.x, p.y, p.down ? 30 : 24, 1);
+    for (const e of view.enemies) add(e.x, e.y, e.r * 1.7 + 4, 0.95);
+    for (const c of this.fx.corpses) if (c.t < 1.2) add(c.x, c.y, c.r * 2.2, 1);
+    return n;
   }
   updateLights(night, me) {
     const core = this.core;

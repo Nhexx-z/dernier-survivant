@@ -2,16 +2,15 @@
 // aperçu de construction (vert / rouge) et hache pour couper du bois.
 import * as THREE from 'three';
 import { BUILD } from '../../../shared/base.js';
-import { tex } from './assets.js';
-
-const pbr = (t, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ map: o.map || tex(t + '_c'), normalMap: tex(t + '_n'), roughnessMap: tex(t + '_m'), roughness: 1 }, o));
-
-function makeMats() {
+// Matériaux peints partagés avec les décors (props.js) : même palette et mêmes coups de pinceau
+function makeMats(props) {
+  // géométries en unités du jeu, sans couleurs de sommet
+  const P = (k, c, o = {}) => props.painted(k, c, Object.assign({ os: 1 / 28.5, noVC: true }, o));
   return {
-    wood: pbr('wood'), woodD: pbr('wood', { color: 0x9a8270 }), bark: pbr('bark'),
-    metal: pbr('paint', { map: tex('paint_olive_c'), metalness: 0.5 }), steel: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.4, metalness: 0.8 }),
-    sand: pbr('dirt', { color: 0xcbb48a }), stone: pbr('rock'), pole: new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.35, metalness: 0.9 }),
-    rope: new THREE.MeshStandardMaterial({ color: 0x8a7650, roughness: 0.9 }),
+    wood: P('wood', 0xb08050), woodD: P('wood', 0x7a5438), bark: P('bark', 0xffffff),
+    metal: P('paint', 0x6a7040, { std: { roughness: 0.5, metalness: 0.3 } }), steel: P('paint', 0x3a3d42, { std: { roughness: 0.4, metalness: 0.6 } }),
+    sand: P('soil', 0xb8a070), stone: P('rock', 0xffffff), pole: P('paint', 0xb8bcc2, { std: { roughness: 0.35, metalness: 0.7 } }),
+    rope: P('paint', 0x8a7650, { std: { roughness: 0.9 } }),
   };
 }
 
@@ -59,9 +58,9 @@ function buildModels(M) {
 }
 
 export class BaseGfx {
-  constructor(core) {
+  constructor(core, props) {
     this.core = core;
-    this.M = makeMats();
+    this.M = makeMats(props);
     this.T = buildModels(this.M);
     this.group = new THREE.Group();
     core.scene.add(this.group);
@@ -144,7 +143,14 @@ export class BaseGfx {
       let o = this.live.get(s.id);
       if (!o) {
         o = this.T[s.type].clone(true);
-        o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); } });
+        // copie par structure (teinte de dégâts) ; clone() ne reprend pas le shader peint : on le recopie
+        o.traverse(m => {
+          if (!m.isMesh) return;
+          const src = m.material, c = src.clone();
+          c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey;
+          c.userData.base = src.color.clone();
+          m.material = c;
+        });
         o.userData.mats = [];
         o.traverse(m => { if (m.isMesh) o.userData.mats.push(m.material); });
         o.userData.pop = 0;
@@ -159,7 +165,7 @@ export class BaseGfx {
       o.scale.set(1, pop * (2 - pop), 1);
       o.position.x += sh;
       const k = 0.45 + 0.55 * (s.hp / s.maxHp);
-      for (const m of o.userData.mats) { m.color.setScalar(k); m.emissive.setRGB(s.hitT > 0 ? 0.25 : 0, 0.02, 0); }
+      for (const m of o.userData.mats) { m.color.copy(m.userData.base).multiplyScalar(k); m.emissive.setRGB(s.hitT > 0 ? 0.25 : 0, 0.02, 0); }
       if (s.type === 'turret') { const h = o.getObjectByName('head'); if (h) h.rotation.y = Math.PI / 2 - s.aim + s.rot; }
     }
     for (const [id, o] of this.live) if (!seen.has(id)) { this.group.remove(o); this.live.delete(id); }

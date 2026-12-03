@@ -468,10 +468,12 @@ body.touch .mbtn.play .keyhint { display: none; }
 /* ---------- Petits écrans ---------- */
 @media (max-height: 560px) and (orientation: landscape) {
   .home-left .logo, .hint { display: none; }
-  .home-left { gap: 8px; top: 56%; }
-  .mbtn { font-size: 19px; padding: 6px 12px; border-width: 3px; box-shadow: 0 4px 0 var(--ol); }
-  .mbtn.play { font-size: 24px; padding: 8px 12px; }
-  .mbtn .mi { width: 32px; height: 32px; } .mbtn .mi .ic { width: 18px; height: 18px; }
+  /* colonne calée entre la barre du haut et le bas de l'écran (jamais sous la barre) */
+  .home-left { gap: 5px; top: calc(76px + env(safe-area-inset-top)); bottom: max(6px, env(safe-area-inset-bottom)); transform: none; justify-content: flex-end; }
+  .mbtn { font-size: 16px; padding: 3px 12px; border-width: 3px; box-shadow: 0 3px 0 var(--ol); }
+  .mbtn.play { font-size: 22px; padding: 5px 12px; }
+  .mbtn small { display: none; }
+  .mbtn .mi { width: 28px; height: 28px; } .mbtn .mi .ic { width: 16px; height: 16px; }
   .mbtn small { font-size: 11px; }
   .minirow .btn { font-size: 13px; padding: 5px 4px; }
   .home-right { top: 66px; bottom: 6px; }

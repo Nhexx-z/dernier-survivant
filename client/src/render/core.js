@@ -16,56 +16,65 @@ export const QUALITY = {
 // Atmosphère de chaque lieu : position du soleil, ciel (diffusion de Rayleigh/Mie), lumière, brouillard, étalonnage.
 // el/az en degrés ; sun/fog en couleurs ; exp = exposition ; grade = [saturation, contraste, teinte des ombres, teinte des hautes lumières]
 export const ENV = {
-  prairie:   { el: 50, az: 35, turb: 2.6, ray: 1.2, mie: 0.004, sun: 0xfff1d6, sunI: 3.4, hemi: [0xcfe4ff, 0x6a7a3a, 0.9], env: 0.85, fog: 0xc9dbe6, haze: 0.75, exp: 1.08,
-    grade: [1.04, 1.09, 0x24365a, 0xfff0d8] },
-  foret:     { el: 46, az: 40, turb: 3.5, ray: 1.4, mie: 0.005, sun: 0xffe9c4, sunI: 3.2, hemi: [0xcfe6d2, 0x3e5228, 0.95], env: 0.8, fog: 0xb4c8b0, haze: 0.85, exp: 1.12,
-    grade: [1.02, 1.09, 0x1e3a30, 0xfff0d0] },
-  ville:     { el: 52, az: 30, turb: 4, ray: 1.0, mie: 0.005, sun: 0xfff4e6, sunI: 3.2, hemi: [0xd8e2f0, 0x5a5e66, 0.95], env: 0.9, fog: 0xc2cad6, haze: 0.8, exp: 1.06,
-    grade: [0.98, 1.09, 0x283450, 0xfff2e4] },
-  desert:    { el: 58, az: 30, turb: 4.5, ray: 1.0, mie: 0.004, sun: 0xffecc8, sunI: 3.5, hemi: [0xdfe8f6, 0xa8844e, 0.85], env: 0.8, fog: 0xebdcc0, haze: 0.7, exp: 1.02,
-    grade: [1.02, 1.07, 0x4a3a30, 0xfff0d8] },
-  cimetiere: { el: 30, az: 55, turb: 6, ray: 2.4, mie: 0.01, sun: 0xffb27a, sunI: 2.9, hemi: [0x9a9ed0, 0x3a3440, 0.95], env: 0.7, fog: 0x7a7898, haze: 0.95, exp: 1.15,
-    grade: [0.95, 1.1, 0x2a2c58, 0xffd8b0] },
+  prairie:   { el: 44, az: -58, turb: 2.4, ray: 1.3, mie: 0.004, sun: 0xffdcaa, sunI: 3.3, hemi: [0x9cc0ff, 0x5a6a2c, 1.05], env: 0.5, fog: 0xc8dce8, haze: 0.8, exp: 1.6,
+    grade: [0.98, 1.06, 0x2a3a7a, 0xfff0d0], cloud: 0.24 },
+  foret:     { el: 40, az: -52, turb: 3.2, ray: 1.5, mie: 0.005, sun: 0xffd9a0, sunI: 3.1, hemi: [0x8ebcd8, 0x3a4a22, 1.0], env: 0.5, fog: 0xa8c4b8, haze: 0.85, exp: 1.65,
+    grade: [1.1, 1.07, 0x1c3a5a, 0xffecc0], cloud: 0.26 },
+  ville:     { el: 50, az: -50, turb: 3.6, ray: 1.2, mie: 0.005, sun: 0xffe4bc, sunI: 3.2, hemi: [0xa4c0f0, 0x5a5a50, 1.0], env: 0.55, fog: 0xc8d2e2, haze: 0.8, exp: 1.6,
+    grade: [1.06, 1.06, 0x2a3a70, 0xfff0d8], cloud: 0.2 },
+  desert:    { el: 40, az: -52, turb: 4.2, ray: 1.0, mie: 0.004, sun: 0xffd8a0, sunI: 3.4, hemi: [0xa8c4f8, 0xb07a4a, 0.95], env: 0.5, fog: 0xf0d8b8, haze: 0.75, exp: 1.4,
+    grade: [1.1, 1.05, 0x4a3a7a, 0xfff0d0], cloud: 0.16 },
+  cimetiere: { el: 26, az: -62, turb: 6, ray: 2.6, mie: 0.01, sun: 0xffa868, sunI: 3.0, hemi: [0x8a8cd8, 0x3a3040, 1.05], env: 0.5, fog: 0x8a80a8, haze: 0.9, exp: 1.7,
+    grade: [1.06, 1.08, 0x3a2c78, 0xffd0a0], cloud: 0.2 },
 };
 export const CAM_EL = 0.98; // inclinaison de la caméra de jeu (~56°) : on voit le côté des personnages
 
-// Passe finale : exposition, tone mapping ACES, étalonnage (saturation, contraste, teintes séparées), vignette,
-// aberration chromatique légère, grain de film, puis conversion sRGB.
+// Passe finale : ombres de nuages qui glissent sur le paysage (position reconstruite depuis la profondeur),
+// exposition, tone mapping « neutre » (garde la saturation et la teinte des couleurs peintes),
+// étalonnage (saturation, contraste, ombres froides / lumières chaudes), vignette.
 const FinalShader = {
   uniforms: {
-    tDiffuse: { value: null }, uExposure: { value: 1 }, uVignette: { value: 0.32 }, uRed: { value: 0 }, uWarm: { value: 0 },
+    tDiffuse: { value: null }, tDepth: { value: null }, tNoise: { value: null }, uInvVP: { value: new THREE.Matrix4() },
+    uExposure: { value: 1 }, uVignette: { value: 0.32 }, uRed: { value: 0 }, uWarm: { value: 0 },
     uSat: { value: 1 }, uCon: { value: 1 }, uShadow: { value: new THREE.Color() }, uHigh: { value: new THREE.Color(1, 1, 1) },
-    uTime: { value: 0 }, uGrain: { value: 0.0 }, uCA: { value: 0.0 },
+    uTime: { value: 0 }, uCloud: { value: 0 }, uCloudOff: { value: new THREE.Vector2() },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uExposure, uVignette, uRed, uWarm, uSat, uCon, uTime, uGrain, uCA;
+    uniform sampler2D tDiffuse, tDepth, tNoise; uniform mat4 uInvVP;
+    uniform float uExposure, uVignette, uRed, uWarm, uSat, uCon, uTime, uCloud; uniform vec2 uCloudOff;
     uniform vec3 uShadow, uHigh; varying vec2 vUv;
-    vec3 dsFit(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
-    vec3 dsAces(vec3 c){
-      const mat3 IN = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.35458,0.90834,0.13383), vec3(0.04823,0.01566,0.83777));
-      const mat3 OUT = mat3(vec3(1.60475,-0.10208,-0.00327), vec3(-0.53108,1.10813,-0.07276), vec3(-0.07367,-0.00605,1.07602));
-      c *= uExposure / 0.6; c = IN * c; c = dsFit(c); c = OUT * c; return clamp(c, 0.0, 1.0);
+    vec3 neutral(vec3 c){
+      float x = min(c.r, min(c.g, c.b)); float off = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= off;
+      float peak = max(c.r, max(c.g, c.b)); const float sc = 0.76;
+      if (peak < sc) return c;
+      const float d = 1.0 - sc; float np = 1.0 - d * d / (peak + d - sc); c *= np / peak;
+      float g = 1.0 - 1.0 / (0.15 * (peak - np) + 1.0); return mix(c, vec3(np), g);
     }
     vec3 toSRGB(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(0.0031308, c)); }
-    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 d = vUv - 0.5;
-      float r2 = dot(d, d);
-      vec2 off = d * r2 * uCA * 40.0;
-      vec3 c = vec3(texture2D(tDiffuse, vUv - off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off).b);
-      c = dsAces(c);
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uCloud > 0.0) {
+        float z = texture2D(tDepth, vUv).r;
+        vec4 w = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w;
+        float cl = texture2D(tNoise, w.xz / 3600.0 + uCloudOff).r * 0.7 + texture2D(tNoise, w.xz / 1300.0 + uCloudOff * 1.7).g * 0.3;
+        cl = smoothstep(0.48, 0.72, cl);
+        float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c *= 1.0 - uCloud * cl * smoothstep(0.02, 0.35, l0 * uExposure);
+        c = mix(c, c * vec3(0.92, 0.96, 1.08), uCloud * cl);
+      }
+      c = neutral(c * uExposure);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
       c = clamp((c - 0.5) * uCon + 0.5, 0.0, 1.0);
-      // Teintes séparées : ombres froides, hautes lumières chaudes (selon le lieu)
+      // ombres froides, lumières chaudes (selon le lieu)
       c *= mix(uShadow * 2.0 + 0.4, uHigh, smoothstep(0.0, 0.7, l)) * 0.5 + 0.5;
-      c = toSRGB(c);
-      float v = smoothstep(0.9, 0.22, length(d * vec2(1.2, 1.0)));
+      c = toSRGB(clamp(c, 0.0, 1.0));
+      float v = smoothstep(0.92, 0.25, length(d * vec2(1.15, 1.0)));
       c *= mix(1.0 - uVignette, 1.0, v);
       c = mix(c, c * vec3(1.15, 0.5, 0.45) + vec3(0.16, 0.0, 0.0), uRed * (1.0 - v * 0.8));
       c = mix(c, c * vec3(1.08, 0.92, 0.82) + vec3(0.05, 0.02, 0.0), uWarm * (1.0 - v * 0.6));
-      c += (hash(vUv * 1000.0 + fract(uTime) * 61.0) - 0.5) * uGrain;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -79,7 +88,7 @@ export class Core {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
     const r = this.renderer;
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -268,6 +277,7 @@ export class Core {
     U.sunPosition.value.copy(this.sunDir);
     this.updateEnv(E);
     const k = Math.min(1, night * 1.15);
+    this.nightK = k;
     this.nightU.uNight.value = k; this.nightU.uTime.value = ts;
     this.nightSky.visible = k > 0.01;
     this.scene.environmentIntensity = E.env * (1 - k * 0.6);
@@ -312,14 +322,17 @@ export class Core {
     }
     const u = P.mat.uniforms, E = this.gradeE || ENV.prairie;
     u.tDiffuse.value = src.texture;
+    u.tDepth.value = P.sceneRT.depthTexture; u.tNoise.value = this.noiseTex || null;
+    u.uInvVP.value.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse);
+    u.uCloud.value = this.noiseTex && !(fx && fx.menu) ? (E.cloud || 0) * (1 - (this.nightK || 0)) : 0;
+    const tt = performance.now() / 1000; u.uCloudOff.value.set(tt * 0.0021, tt * 0.0009);
     u.uExposure.value = this.grade.exp;
     u.uSat.value = this.grade.sat; u.uCon.value = this.grade.con;
     u.uShadow.value.setHex(E.grade[2]); u.uHigh.value.setHex(E.grade[3]);
     u.uRed.value = fx ? fx.red : 0;
     u.uWarm.value = fx ? fx.warm : 0;
     u.uVignette.value = fx && fx.menu ? 0.34 : 0.22;
-    u.uTime.value = performance.now() / 1000;
-    r.setRenderTarget(null);
+        r.setRenderTarget(null);
     P.quad.render(r);
   }
   copyTo(src, dst) {
