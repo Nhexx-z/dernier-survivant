@@ -233,21 +233,31 @@ def hair_sdf(style, head, c, s, part=1.0):
 
 
 def beard_sdf(head, c, s):
-    """Barbe pleine : volume sur la mâchoire et le menton, bouche dégagée, moustache."""
-    def thick(P):
-        d = (P - c) / s
-        return (0.006 + 0.014 * _smooth(-0.05, -0.1, d[:, 2]) * _smooth(0.02, -0.06, d[:, 1])) * s
-
+    """Barbe pleine : ligne des joues en diagonale (des favoris aux coins de la bouche), bouche dégagée, moustache,
+    arrêt net sous la mâchoire (pas sur le cou). L'épaisseur s'annule sur les bords : la barbe naît de la peau au
+    lieu de former un masque."""
     def region(P):
         d = (P - c) / s
-        r = (d[:, 2] - (-0.022 + 0.02 * _smooth(-0.05, 0.02, d[:, 1]))) * s  # sous la ligne des pommettes
-        r = np.maximum(r, (d[:, 1] - 0.03) * s)  # devant les oreilles
-        mouth = 0.012 - np.sqrt((d[:, 0] / 1.4) ** 2 + ((d[:, 2] + 0.0455) / 0.75) ** 2)
-        return np.maximum(r, mouth * s)
-    sh = S.Shape().add(lambda P: head(P) - thick(P)).inter(region, 0.004 * s)
+        x, y, z = np.abs(d[:, 0]), d[:, 1], d[:, 2]
+        cheek = -0.044 + 0.066 * _smooth(-0.075, 0.03, y)  # ligne des joues, rejoint les favoris devant l'oreille
+        side = _smooth(0.016, 0.03, x)
+        top = cheek * side + (-0.058) * (1 - side)  # au centre : sous la lèvre inférieure
+        low = -0.098 + 0.065 * _smooth(-0.05, 0.03, y)  # sous le menton, puis remonte le long de la mâchoire
+        r = np.maximum(d[:, 2] - top, low - d[:, 2])
+        r = np.maximum(r, y - 0.036)  # devant les oreilles
+        mouth = 0.012 - np.sqrt((d[:, 0] / 1.45) ** 2 + ((d[:, 2] + 0.047) / 0.8) ** 2)
+        return np.maximum(r, mouth) * s
+
+    def thick(P):
+        d = (P - c) / s
+        t = 0.0042 + 0.011 * _smooth(-0.058, -0.096, d[:, 2]) * _smooth(0.01, -0.06, d[:, 1])
+        edge = _smooth(0.0, 0.011, -region(P) / s)
+        return t * edge * s
+    sh = S.Shape().add(lambda P: head(P) - thick(P)).inter(region, 0.003 * s)
     Q = lambda x, y, z: c + np.array([x, y, z]) * s
     for sx in (-1, 1):
-        sh.add(S.round_cone(Q(0.002 * sx, -0.091, -0.036), Q(0.021 * sx, -0.083, -0.047), 0.0042 * s, 0.0026 * s), 0.004 * s)
+        # moustache : de part et d'autre du philtrum jusqu'aux coins de la bouche
+        sh.add(S.round_cone(Q(0.003 * sx, -0.0915, -0.0365), Q(0.0215 * sx, -0.0825, -0.0475), 0.0044 * s, 0.0024 * s), 0.004 * s)
     lo = c + np.array([-0.1, -0.13, -0.13]) * s
     hi = c + np.array([0.1, 0.06, 0.0]) * s
     return sh, lo, hi

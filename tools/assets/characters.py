@@ -285,6 +285,8 @@ def build(spec):
     top = D.shell(body, 'top', {'torso', 'arm.L', 'arm.R', 'leg.L', 'leg.R'}, cuts, T['off'], topm, J, regions, folds=0.0016, seed=2.1, drape=10,
                   neck=((0.0, 0.006 * s), T.get('neckr', 0.072) * s, 1.4 * s),
                   extra_off=(lambda q: 0.004 * smooth(1.2 * s, 1.0 * s, q.z) * smooth(0.95 * s, 1.0 * s, q.z) if T['hem'] < 0.9 else 0.0))
+    # le bas du haut passe par-dessus le pantalon (sinon les deux tissus se croisent à la taille)
+    D.push_out(top, D.bvh_of([pants]), 0.004 * s, only=lambda q: q.z < waist + 0.015 * s)
     pieces.append(top)
     if T['hem'] < 0.9:
         # pan du manteau qui tombe droit sous les hanches (ne suit pas l'entrejambe)

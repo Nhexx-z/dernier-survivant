@@ -263,7 +263,7 @@ def build(vid, spec):
         if not o.data.color_attributes.get('reg2'):
             regions(o, (0, 0, 0))
     obj = K.join_with_mats(allp, 'zombie_' + vid)
-    B.decimate_to(obj, spec.get('tris', 7000))
+    B.decimate_to(obj, spec.get('tris', 4000))  # ~70 px de haut en jeu : au-delà, les triangles ne se voient plus (et coûtent cher au GPU)
     ca = obj.data.color_attributes
     if ca.get('reg2'):
         ca.active_color = ca['reg2']

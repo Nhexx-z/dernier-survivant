@@ -196,10 +196,13 @@ def relax_legs(o, keep=0.4, to='hips'):
             hv.add([v.index], cur + moved, 'REPLACE')
 
 
-def push_out(obj, bvh, margin):
-    """Repousse hors d'une surface (BVH) les sommets qui y entrent ou en sont trop proches."""
+def push_out(obj, bvh, margin, only=None):
+    """Repousse hors d'une surface (BVH) les sommets qui y entrent ou en sont trop proches (option : seulement ceux
+    pour lesquels only(co) est vrai)."""
     me = obj.data
     for v in me.vertices:
+        if only and not only(v.co):
+            continue
         loc, nrm, idx, dist = bvh.find_nearest(v.co)
         if loc is None:
             continue
