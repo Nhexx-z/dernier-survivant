@@ -64,37 +64,81 @@ def surv_idle(J, s):
     return f
 
 
-def surv_run(J, s, stride=0.75):
-    S = stride * s
+# Locomotion : le pied d'appui recule à vitesse constante sur toute la phase d'appui, donc la distance parcourue
+# par cycle vaut 0,9·S / appui. Le jeu mesure cette distance sur le clip et règle la phase sur la vitesse réelle
+# du personnage (client/src/render/survivor.js ; RUN_ST et WALK_ST y reprennent les parts d'appui) : les pieds
+# ne glissent pas.
+RUN = dict(stride=0.7, stance=0.22, land=0.22)   # 0,9 × 0,7 / 0,22 = 2,86 m par cycle (× échelle du personnage)
+WALK = dict(stride=0.5, stance=0.6, land=0.18)  # 0,9 × 0,5 / 0,6 = 0,75 m par cycle
+# (la jambe mesure ~0,85 m : foulée, point de contact et hauteur du bassin sont choisis pour que le pied atteigne
+# toujours le sol sans tendre complètement la jambe, sinon il décolle et glisse)
 
-    def leg(side, sx, ph, arm):
-        ph %= 1.0
-        base = J['foot.' + side].copy()
-        stance = 0.36
-        if ph < stance:
-            u = ph / stance
-            f = 0.45 * S - u * 0.9 * S
-            z = base.z
-            pitch = 0.0 if u < 0.7 else (u - 0.7) / 0.3 * 0.9
-        else:
-            u = (ph - stance) / (1 - stance)
-            f = -0.45 * S + (1 - math.cos(u * math.pi)) * 0.5 * 0.9 * S
-            z = base.z + 0.24 * s * math.sin(u * math.pi) ** 0.8 * (1.2 - u * 0.6)
-            pitch = 0.9 * (1 - u) - 0.25 * u
-        a = Vector((base.x * 0.85, base.y - f, z + (0.03 * s if ph >= stance else 0.0)))
-        R.leg_ik(arm, side, a, Vector((0.1 * sx, -1, 0.0)), toe_vec(J, side, pitch), Vector((1, 0, 0)))
+
+def gait_leg(arm, J, s, side, sx, ph, S, stance, lift, land, lift_at=0.6, heel=0.9, knee_pole=0.1):
+    """Jambe de locomotion. Appui : l'avant-pied (articulation des orteils) reste posé et recule de 0,9·S ; à partir
+    de `lift_at` le talon se lève (pivot sur l'avant-pied, jusqu'à `heel` rad) : la jambe n'est jamais tendue à
+    fond et le pied ne glisse pas. Vol : trajectoire d'Hermite de la poussée jusqu'à la pose (`land` = avance de la
+    cheville au contact), avec une partie de la vitesse d'appui conservée aux deux bouts (le pied « griffe » le sol)."""
+    ph %= 1.0
+    base = J['foot.' + side].copy()
+    base.x *= 0.82
+    L = (J['toe.' + side] - J['foot.' + side]).length
+    D = 0.9 * S
+    d0 = toe_vec(J, side)
+
+    def stance_ankle(u):
+        flat = Vector((base.x, base.y - (land - u * D), base.z))
+        ball = flat + d0 * L
+        th = heel * ((u - lift_at) / (1 - lift_at)) ** 1.6 if u > lift_at else 0.0
+        return ball - toe_vec(J, side, th) * L, th
+
+    if ph < stance:
+        a, pitch = stance_ankle(ph / stance)
+    else:
+        u = (ph - stance) / (1 - stance)
+        a0, th0 = stance_ankle(1.0)
+        a1 = Vector((base.x, base.y - land, base.z))
+        f0, f1 = base.y - a0.y, land  # avance (vers l'avant = -y)
+        m = -0.6 * D * (1 - stance) / stance  # vitesse d'appui (en avance par unité de vol), atténuée
+        h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
+        f = h00 * f0 + h10 * m + h01 * f1 + h11 * m
+        z = a0.z + (base.z - a0.z) * (u * u * (3 - 2 * u)) + lift * s * math.sin(u * math.pi) ** 0.75 * (1.25 - u * 0.75)
+        a = Vector((base.x, base.y - f, z))
+        # la pointe se relève en milieu de vol puis le pied se pose à plat
+        pitch = th0 * (1 - u) ** 1.6 - 0.32 * math.sin(u * math.pi) ** 2 * u ** 0.5
+    R.leg_ik(arm, side, a, Vector((knee_pole * sx, -1, 0.0)), toe_vec(J, side, pitch), Vector((1, 0, 0)))
+
+
+def surv_run(J, s):
+    S = RUN['stride'] * s; st = RUN['stance']
 
     def f(arm, t):
-        bob = math.cos(t * TAU * 2)
-        R.set_hips(arm, (0, 0, -0.025 * s + 0.022 * s * bob), rx=-7, rz=6 * math.sin(t * TAU), ry=2.5 * math.cos(t * TAU))
-        leg('L', 1, t, arm)
-        leg('R', -1, t + 0.5, arm)
-        spine_pose(arm, lean=6, twist=-5 * math.sin(t * TAU), head=(-3, 0, 0))
+        # bassin au plus bas en milieu d'appui (genou qui amortit), au plus haut pendant la phase aérienne
+        bob = math.cos(TAU * 2 * (t - st / 2 - 0.25))
+        R.set_hips(arm, (0, 0, -0.04 * s + 0.02 * s * bob), rx=-10, rz=7 * math.sin(t * TAU), ry=3 * math.cos(t * TAU))
+        gait_leg(arm, J, s, 'L', 1, t, S, st, 0.28, RUN['land'] * s)
+        gait_leg(arm, J, s, 'R', -1, t + 0.5, S, st, 0.28, RUN['land'] * s)
+        spine_pose(arm, lean=7, twist=-6 * math.sin(t * TAU), head=(-4, 0, 0))
         for side, sx in (('L', 1), ('R', -1)):
             sh = R.head_pos(arm, 'upperarm.' + side)
             sw = math.sin(t * TAU + (0 if side == 'R' else math.pi))
-            w = sh + Vector((0.12 * sx * s, -0.18 * s * sw - 0.08 * s, -0.36 * s))
+            w = sh + Vector((0.12 * sx * s, -0.2 * s * sw - 0.06 * s, -0.34 * s + 0.04 * s * abs(sw)))
             R.arm_ik(arm, side, w, Vector((0.4 * sx, 1, -0.3)), Vector((0, -0.6, -0.4)), Vector((0, 0, 1)))
+        grip(arm)
+    return f
+
+
+def surv_walk(J, s):
+    S = WALK['stride'] * s; st = WALK['stance']
+
+    def f(arm, t):
+        # marche : bassin au plus haut en milieu d'appui (jambe tendue), léger balancement latéral
+        bob = math.cos(TAU * 2 * (t - st / 2))
+        R.set_hips(arm, (0.012 * s * math.sin(t * TAU + 0.6), 0, -0.02 * s + 0.012 * s * bob), rx=-3, rz=4 * math.sin(t * TAU), ry=2 * math.cos(t * TAU))
+        gait_leg(arm, J, s, 'L', 1, t, S, st, 0.12, WALK['land'] * s, heel=0.5)
+        gait_leg(arm, J, s, 'R', -1, t + 0.5, S, st, 0.12, WALK['land'] * s, heel=0.5)
+        spine_pose(arm, lean=3, twist=-4 * math.sin(t * TAU), head=(-2, 0, 0))
+        arms_relaxed(arm, J, s, t)
         grip(arm)
     return f
 
@@ -194,16 +238,20 @@ def menu_rifle(J, s):
 
 
 SURVIVOR_CLIPS = [
-    ('idle', 60, surv_idle), ('run', 20, surv_run), ('aim_pistol', 30, aim_pistol), ('aim_rifle', 30, aim_rifle),
+    ('idle', 60, surv_idle), ('run', 30, surv_run), ('walk', 30, surv_walk), ('aim_pistol', 30, aim_pistol), ('aim_rifle', 30, aim_rifle),
     ('dodge', 15, dodge), ('down', 36, down), ('menu_pistol', 120, menu_pistol), ('menu_rifle', 120, menu_rifle),
 ]
 
 
 # ---------------------------------------------------------------- zombies
 
+Z_STRIDE = 0.6  # genoux fléchis (bassin abaissé) : la cheville atteint le sol sur toute la foulée
+
+
 def z_walk(J, s):
-    """Démarche traînante : buste penché, bras tendus, une jambe qui traîne."""
-    S = 0.5 * s
+    """Démarche traînante : buste penché, bras tendus, une jambe qui traîne. Le pied d'appui recule de S pendant
+    l'appui (55 % du cycle), soit S / 0,55 par cycle : le jeu règle la cadence dessus (zombies.js, CYCLE_M)."""
+    S = Z_STRIDE * s
 
     def leg(side, sx, ph, arm, drag):
         ph %= 1.0
@@ -224,7 +272,7 @@ def z_walk(J, s):
 
     def f(arm, t):
         bob = math.cos(t * TAU * 2)
-        R.set_hips(arm, (0.03 * s * math.sin(t * TAU), 0, -0.05 * s + 0.02 * s * bob), rx=-6, rz=8 * math.sin(t * TAU), ry=6 * math.sin(t * TAU))
+        R.set_hips(arm, (0.03 * s * math.sin(t * TAU), 0, -0.085 * s + 0.015 * s * bob), rx=-6, rz=8 * math.sin(t * TAU), ry=6 * math.sin(t * TAU))
         leg('L', 1, t, arm, False)
         leg('R', -1, t + 0.5, arm, True)
         spine_pose(arm, lean=18, side=6 * math.sin(t * TAU), twist=-10 * math.sin(t * TAU), chest_lean=12,

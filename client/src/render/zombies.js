@@ -4,9 +4,14 @@
 // le shader lit la pose de l'image courante (interpolée) et mélange deux clips (ex. marche → attaque).
 import * as THREE from 'three';
 import { ZT } from '../../../shared/data.js';
-import { model } from './assets.js';
+import { model, normClip } from './assets.js';
 
 const FPS = 30;
+// Distance parcourue par cycle des clips (m, tools/assets/anims.py : z_walk = Z_STRIDE / 0,55 ; z_crawl : les mains
+// tirent de 0,4 m par demi-cycle) et échelle de chaque modèle (tools/assets/zombies.py) : la cadence des jambes
+// suit la distance réellement parcourue, les pieds ne glissent pas.
+const CYCLE_M = { walk: 0.6 / 0.55, crawl: 0.8 };
+const VSCALE = { zm: 1.0, zf: 0.95, zfat: 1.03, zbig: 1.12 };
 const VARIANTS = { zm: 420, zf: 420, zfat: 160, zbig: 70 };
 const CLIPS = ['walk', 'crawl', 'attack', 'death'];
 // type de zombie → variante de modèle, rayon de référence du modèle, clip de déplacement
@@ -36,7 +41,7 @@ function bakeAnim(g) {
   g.scene.updateMatrixWorld(true);
   const skel = sk.skeleton, nb = skel.bones.length;
   const byName = {};
-  for (const c of g.animations) byName[c.name] = c;
+  for (const c of g.animations) byName[c.name] = normClip(c);
   const info = {};
   let rows = 0;
   for (const n of CLIPS) {
@@ -94,6 +99,7 @@ export class Zombies {
     this.v = {};
     this.ready = false;
     this.uTime = { value: 0 };
+    this.walkD = new Map(); this.frame = 0;
     this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.P = new THREE.Vector3(); this.S = new THREE.Vector3(); this.Y = new THREE.Vector3(0, 1, 0);
     this.C = new THREE.Color();
     // Ombres « pastille » sous chaque zombie (contact au sol)
@@ -177,6 +183,7 @@ export class Zombies {
    */
   update(list, corpses, ts, players) {
     this.uTime.value = ts;
+    if (++this.frame % 120 === 0) for (const [k, w] of this.walkD) if (w.f < this.frame - 60) this.walkD.delete(k);
     const core = this.core, hx = core.viewHX + 160, hz = core.viewHZ + 200, cx = core.camT.x, cz = core.camT.z;
     for (const k in this.v) this.v[k].n = 0;
     let nb = 0;
@@ -204,7 +211,14 @@ export class Zombies {
         rowA = D.start + Math.min(D.frames, tt * FPS);
         sink = Math.max(0, death - 1.05) * 1.1;
       } else {
-        const ph = (((e.walk || 0) / (Math.PI * 2)) * (T.move === 'crawl' ? 1.2 : 1.5) + h) % 1;
+        // distance parcourue vers l'avant, mesurée sur les positions affichées (jeu local comme en ligne)
+        let w = this.walkD.get(id);
+        if (!w) { w = { x: e.x, y: e.y, d: 0, f: 0 }; this.walkD.set(id, w); }
+        const dx = e.x - w.x, dy = e.y - w.y;
+        if (dx * dx + dy * dy < 1600) w.d += dx * Math.cos(e.ang) + dy * Math.sin(e.ang);
+        w.x = e.x; w.y = e.y; w.f = this.frame;
+        const cyc = CYCLE_M[T.move] * (VSCALE[vn] || 1) * s * 28.5;
+        const ph = ((w.d / cyc + h) % 1 + 1) % 1;
         rowA = mv.start + ph * mv.frames;
         // attaque quand un joueur est tout près
         if (players) {

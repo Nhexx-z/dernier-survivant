@@ -115,7 +115,7 @@ def fold_noise(v, amp, freq, seed=0.0, axis=None):
     return (n1 + n2) * amp
 
 
-def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fold_freq=26, rim=0.004, seed=0.0, extra_off=None, neck=None):
+def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fold_freq=26, rim=0.004, seed=0.0, extra_off=None, neck=None, drape=0):
     """Couche de vêtement copiée du corps.
     keep_region : ensemble de régions conservées ; cuts : [(point, normale)] (côté normale retiré)."""
     bm = bm_of(src, keep_weights=True)
@@ -139,6 +139,22 @@ def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fo
         o = offset + (extra_off(v.co) if extra_off else 0.0)
         v.co = v.co + v.normal * (o + fold_noise(v.co, folds, fold_freq, seed))
     bm.normal_update()
+    if drape:
+        # le tissu ne suit pas chaque muscle : lissage (les creux se remplissent, les bosses s'adoucissent),
+        # puis on repousse hors de la peau avec une marge (le vêtement ne peut pas rentrer dans le corps)
+        bvh = bvh_of([src])
+        inner = [v for v in bm.verts if not v.is_boundary]
+        for it in range(drape):
+            bmesh.ops.smooth_vert(bm, verts=inner, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+            m = offset * 0.75
+            for v in bm.verts:
+                loc, nrm, idx, dist = bvh.find_nearest(v.co)
+                if loc is None:
+                    continue
+                d = (v.co - loc).dot(nrm)
+                if d < m:
+                    v.co = v.co + nrm * (m - d)
+        bm.normal_update()
     # ourlet : bande repliée vers l'intérieur sur chaque bord
     if rim > 0:
         loops = boundary_loops(bm)
@@ -158,6 +174,26 @@ def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fo
     B.shade_smooth(ob)
     B.set_mat(ob, mat)
     return ob
+
+
+def relax_legs(o, keep=0.4, to='hips'):
+    """Un haut ne colle pas à la cuisse : l'essentiel de l'influence des cuisses passe au bassin (sinon le bas du
+    vêtement s'enroule autour de la jambe levée)."""
+    gi = {g.name: g.index for g in o.vertex_groups}
+    th = {gi[n] for n in ('thigh.L', 'thigh.R') if n in gi}
+    if not th:
+        return
+    hv = o.vertex_groups.get(to) or o.vertex_groups.new(name=to)
+    for v in o.data.vertices:
+        moved, cur = 0.0, 0.0
+        for g in v.groups:
+            if g.group in th:
+                moved += g.weight * (1 - keep)
+                g.weight *= keep
+            elif g.group == hv.index:
+                cur = g.weight
+        if moved > 0:
+            hv.add([v.index], cur + moved, 'REPLACE')
 
 
 def push_out(obj, bvh, margin):

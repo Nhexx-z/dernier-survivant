@@ -125,7 +125,8 @@ def body_sdf(p, J, hands_cut=True):
         Sj = V(J['upperarm.' + ('L' if sx > 0 else 'R')])
         sh.add(S.round_cone(P(0.035 * sx, 0.02, 1.48), Sj + np.array([-0.025 * sx, 0.0, 0.022]) * s, (0.046 - fem * 0.008) * s, (0.04 - fem * 0.006) * s), 0.04 * s)
         sh.add(S.capsule(P(0.02 * sx, -0.058, 1.448), P(0.15 * sx * swk, -0.022, 1.455), 0.012 * s), 0.02 * s)
-    sh.add(S.round_cone(P(0, 0.012, 1.43), P(0, 0.018, 1.565), 0.058 * s * p.get('neckw', 1.0), 0.05 * s * p.get('neckw', 1.0)), 0.03 * s)
+    nin = p.get('neckin', 1.0)  # < 1 : cou du corps aminci (la tête porte son propre cou)
+    sh.add(S.round_cone(P(0, 0.012, 1.43), P(0, 0.018, 1.565), 0.058 * s * p.get('neckw', 1.0) * nin, 0.05 * s * p.get('neckw', 1.0) * nin), 0.03 * s)
     # bras
     for side, sx in (('L', 1), ('R', -1)):
         Sj, Ej, Wj = V(J['upperarm.' + side]), V(J['forearm.' + side]), V(J['hand.' + side])

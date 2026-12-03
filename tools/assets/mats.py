@@ -317,3 +317,72 @@ def eye(name, iris='#4a6a8a'):
     g.color(c)
     g.rough(0.04)
     return g.m
+
+
+def eye_toon(name, iris='#4a6a8a'):
+    """Œil stylisé : sclère claire, grand iris en dégradé (sombre au bord, lumineux au centre), anneau limbique,
+    pupille, deux reflets peints (lisibles même de loin)."""
+    g = N(name)
+    nrm = g.coord.outputs['Normal']
+    sep = g.n('ShaderNodeSeparateXYZ')
+    g.l(nrm, sep.inputs['Vector'])
+    f = g.math('MULTIPLY', sep.outputs['Y'], -1.0)
+    st = g.noise(220, 3, 0.6, vec=g.scaled(1, 0.05, 1))
+    ir = B.srgb(iris)
+    dark = tuple(x * 0.35 for x in ir) + (1,)
+    lite = tuple(min(1.0, x * 1.9 + 0.03) for x in ir) + (1,)
+    mid = tuple(ir) + (1,)
+    c = g.ramp(f, [(0.0, '#bdb2aa'), (0.35, '#e9e3dc'), (0.7, '#f3efe9'), (0.775, '#ece6de'), (0.79, '#1c2024'), (0.81, dark),
+                   (0.86, mid), (0.94, lite), (0.952, '#0b0b0d'), (1.0, '#050506')])
+    irism = g.math('MULTIPLY', g.math('GREATER_THAN', f, 0.81), g.math('LESS_THAN', f, 0.95))
+    c = g.mix(g.math('MULTIPLY', irism, g.math('MULTIPLY', st, 0.35)), c, '#000000')
+    for vec, thr in (((0.34, -0.84, 0.42), 0.9925), ((-0.2, -0.95, -0.24), 0.9978)):
+        dp = g.n('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+        g.l(nrm, dp.inputs[0])
+        v = __import__('mathutils').Vector(vec).normalized()
+        dp.inputs[1].default_value = tuple(v)
+        spot = g.math('GREATER_THAN', dp.outputs['Value'], thr)
+        c = g.mix(spot, c, '#ffffff')
+    g.color(c)
+    g.rough(0.06)
+    return g.m
+
+
+def skin_toon(name, col='#c99a7a', stubble=0.0, lips=None, blush=0.28):
+    """Peau stylisée : teinte unie et chaude, rougeurs douces (joues, nez, oreilles), lèvres légèrement plus
+    rosées, barbe naissante en simple voile (pas de points)."""
+    g = N(name)
+    reg = g.sep(g.attr('reg'))  # R = lèvres, G = barbe naissante, B = rougeurs
+    n = g.noise(9, 3, 0.5)
+    base = B.srgb(col)
+    lipc = lips or '#%02x%02x%02x' % tuple(int(min(255, max(0, v))) for v in (
+        int(col[1:3], 16) * 0.86 + 18, int(col[3:5], 16) * 0.62, int(col[5:7], 16) * 0.62))
+    c = g.mix(g.math('MULTIPLY', n, 0.05), col, '#7a4a3a')
+    c = g.mix(g.math('MULTIPLY', reg[2], blush), c, '#e0786a')
+    c = g.mix(g.math('MULTIPLY', reg[0], 0.7), c, lipc)
+    if stubble > 0:
+        c = g.mix(g.math('MULTIPLY', reg[1], stubble * 0.55), c, '#4a3c36')
+    g.color(c)
+    g.rough(g.math('ADD', 0.52, g.math('MULTIPLY', n, 0.08)))
+    g.bump(g.noise(120, 2, 0.5), 0.02, 0.0005)
+    return g.m
+
+
+def hair_toon(name, col='#3b2a1e', light='#6a5038'):
+    """Cheveux stylisés : mèches dessinées (stries dans le sens de la pousse), reflet clair sur le dessus,
+    racines plus sombres."""
+    g = N(name)
+    sepz = g.n('ShaderNodeSeparateXYZ')
+    g.l(g.coord.outputs['Normal'], sepz.inputs['Vector'])
+    up = sepz.outputs['Z']
+    v = g.scaled(1, 1, 0.12)
+    st = g.noise(260, 2, 0.5, vec=v)
+    clump = g.noise(40, 3, 0.55, vec=g.scaled(1, 1, 0.3))
+    c = g.mix(g.math('MULTIPLY', st, 0.55), col, light)
+    c = g.mix(g.math('MULTIPLY', g.math('SUBTRACT', 1.0, up, clamp=True), 0.25), c, '#000000')
+    c = g.mix(g.math('MULTIPLY', g.math('MULTIPLY', g.math('SUBTRACT', up, 0.55, clamp=True), 2.2), 0.35), c, light)
+    c = g.mix(g.math('MULTIPLY', clump, 0.25), c, '#000000')
+    g.color(c)
+    g.rough(0.62)
+    g.bump(g.math('ADD', st, g.math('MULTIPLY', clump, 0.5)), 0.3, 0.0015)
+    return g.m

@@ -18,6 +18,55 @@ import anims as A
 
 PREVIEW = os.environ.get('PREVIEW')
 
+# Cheveux des zombies (tête d'anatomy.py, distincte de celle des survivants) : couche décalée du crâne, nulle sur
+# la lisière, mèches en relief.
+HAIRLINES = {  # hauteur de la lisière (relative au centre de la tête) selon l'angle autour de la tête
+    'short': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.06, 0.05, 0.022, -0.022, 0.03, 0.03, -0.035, -0.08]),
+    'pony': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.058, 0.046, 0.014, -0.03, 0.02, 0.02, -0.05, -0.09]),
+}
+
+
+def smooth(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def hairline(style, d):
+    A_, Hh = HAIRLINES[style]
+    th = abs(math.atan2(d.x, -d.y))
+    for k in range(len(A_) - 1):
+        if th <= A_[k + 1]:
+            u = (th - A_[k]) / (A_[k + 1] - A_[k])
+            return Hh[k] + (Hh[k + 1] - Hh[k]) * u
+    return Hh[-1]
+
+
+def zombie_hair(head, c, s, style, mat):
+    import dress as D
+    from mathutils import noise
+    T = {'short': 0.011, 'pony': 0.008}[style]
+
+    def th(v):
+        d = (v - c) / s
+        h = hairline(style, d)
+        if d.z < h - 0.004:
+            return 0.0
+        k = smooth(h - 0.004, h + 0.02, d.z)
+        t = T * k
+        if style == 'short':
+            t += k * 0.009 * smooth(0.04, 0.1, d.z) * (0.6 + 0.4 * smooth(0.04, -0.06, d.y))
+            t += k * 0.0035 * noise.noise(Vector((d.x * 60, d.y * 18, d.z * 60)))
+        else:
+            t += k * 0.002 * noise.noise(Vector((d.x * 50, d.y * 14, d.z * 50)))
+        return max(t * s, 1e-5)
+    out = [D.surface_patch(head, 'hair', th, 0.0007 * s, mat, rim=0.0)]
+    if style == 'pony':
+        q = lambda x, y, z: c + Vector((x, y, z)) * s
+        pts = [q(0, 0.088, 0.03), q(0, 0.11, -0.01), q(0, 0.13, -0.07), q(0.01, 0.13, -0.13), q(0.02, 0.115, -0.18)]
+        out.append(D.ring_tube('pony', pts, 0.019 * s, mat, seg=12, fluffy=0.15, closed=False))
+        out.append(D.ring_tube('tie', [q(0, 0.096, 0.03 - 0.012 * k) + Vector((0, 0.004 * math.sin(k), 0)) for k in range(2)], 0.016 * s, M.simple('hairtie', '#1a1a1a', 0.5), seg=12, closed=False))
+    return out
+
 
 def zskin(name, col, bruise='#4a3a4a'):
     g = M.N(name)
@@ -170,9 +219,8 @@ def build(vid, spec):
         regions(eb, (1, 1, 1))
         headwear.append(eb)
     if spec.get('hair'):
-        import characters as CH
         hm = M.hair('zhair_' + vid, '#2a241c', '#4a4030')
-        for h in CH.make_hair(head, c, hk, spec['hair'], hm):
+        for h in zombie_hair(head, c, hk, spec['hair'], hm):
             tear(h, 0.5, spec['seed'] + 5)
             regions(h, (0, 0, 0))
             headwear.append(h)

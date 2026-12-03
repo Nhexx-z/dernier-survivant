@@ -1,5 +1,5 @@
-"""Génère les survivants jouables (Blender) : anatomie sculptée (SDF), vêtements en couches sans
-interpénétration, cheveux et barbe épousant la tête, accessoires posés sur la surface, mains à cinq doigts,
+"""Génère les survivants jouables (Blender) : corps sculpté (SDF), visage stylisé (face.py), vêtements en couches
+sans interpénétration, cheveux et barbe sculptés en volumes, accessoires posés sur la surface, mains à cinq doigts,
 textures cuites, squelette (doigts compris) et animations → client/public/models/survivor_<id>.glb
 
 Usage : python tools/assets/characters.py [id ...]   (python du module bpy)"""
@@ -13,6 +13,7 @@ from mathutils import Vector, Matrix, noise
 import blib as B
 import human as H
 import anatomy as AN
+import face as F
 import sdf as SDF
 import dress as D
 import mats as M
@@ -28,99 +29,11 @@ def V3(a):
     return Vector((float(a[0]), float(a[1]), float(a[2])))
 
 
-# ---------------------------------------------------------------- coiffures (couches épousant le crâne)
-
-HAIRLINES = {  # hauteur de la lisière (relative au centre de la tête) selon l'angle autour de la tête
-    'short': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.06, 0.05, 0.022, -0.022, 0.03, 0.03, -0.035, -0.08]),
-    'under': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.05, 0.04, 0.01, -0.03, 0.02, 0.02, -0.045, -0.09]),
-    'curly': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.066, 0.056, 0.03, -0.012, 0.034, 0.03, -0.03, -0.075]),
-    'buzz': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.062, 0.05, 0.024, -0.01, 0.032, 0.03, -0.03, -0.075]),
-    'pony': ([0.0, 0.5, 0.95, 1.2, 1.45, 1.75, 2.1, math.pi], [0.058, 0.046, 0.014, -0.03, 0.02, 0.02, -0.05, -0.09]),
-}
-
-
-def hairline(style, d):
-    A_, Hh = HAIRLINES[style]
-    th = abs(math.atan2(d.x, -d.y))
-    for k in range(len(A_) - 1):
-        if th <= A_[k + 1]:
-            u = (th - A_[k]) / (A_[k + 1] - A_[k])
-            return Hh[k] + (Hh[k + 1] - Hh[k]) * u
-    return Hh[-1]
-
+# ---------------------------------------------------------------- outils
 
 def smooth(a, b, x):
     t = min(1.0, max(0.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
-
-
-def make_hair(head, c, s, style, mat):
-    """Cheveux : couche décalée du crâne, épaisseur nulle sur la lisière (pas de « casque »), mèches en relief."""
-    T = {'short': 0.011, 'under': 0.009, 'curly': 0.017, 'buzz': 0.0028, 'pony': 0.008}[style]
-
-    def th(v):
-        d = (v - c) / s
-        h = hairline(style, d)
-        if d.z < h - 0.004:
-            return 0.0
-        k = smooth(h - 0.004, h + 0.02, d.z)
-        t = T * k
-        if style == 'short':
-            # volume sur le dessus et mèche avant relevée
-            t += k * 0.009 * smooth(0.04, 0.1, d.z) * (0.6 + 0.4 * smooth(0.04, -0.06, d.y))
-            t += k * 0.0035 * noise.noise(Vector((d.x * 60, d.y * 18, d.z * 60)))
-        elif style == 'curly':
-            t += k * (0.006 * abs(noise.noise(Vector((d.x * 110, d.y * 110, d.z * 110)))) + 0.006 * smooth(0.03, 0.09, d.z))
-        elif style in ('under', 'pony'):
-            t += k * 0.002 * noise.noise(Vector((d.x * 50, d.y * 14, d.z * 50)))
-        return max(t * s, 1e-5) if k > 0 or d.z >= h - 0.004 else 0.0
-    o = D.surface_patch(head, 'hair', th, 0.0007 * s, mat, rim=0.0)
-    out = [o]
-    if style == 'pony':
-        q = lambda x, y, z: c + Vector((x, y, z)) * s
-        pts = [q(0, 0.088, 0.03), q(0, 0.11, -0.01), q(0, 0.13, -0.07), q(0.01, 0.13, -0.13), q(0.02, 0.115, -0.18)]
-        out.append(D.ring_tube('pony', pts, 0.019 * s, mat, seg=12, fluffy=0.15, closed=False))
-        out.append(D.ring_tube('tie', [q(0, 0.096, 0.03 - 0.012 * k) + Vector((0, 0.004 * math.sin(k), 0)) for k in range(2)], 0.016 * s, M.simple('hairtie', '#1a1a1a', 0.5), seg=12, closed=False))
-    return out
-
-
-def make_beard(head, c, s, mat, full=True):
-    def th(v):
-        d = (v - c) / s
-        if d.y > 0.04:
-            return 0.0
-        # bas du visage, sous les pommettes ; la bouche reste dégagée
-        jaw = smooth(-0.022, -0.05, d.z) * smooth(0.04, 0.0, d.y)
-        if abs(d.x) < 0.022 and d.z > -0.047 and d.y < -0.06:
-            jaw = 0.0  # pas sous le nez (la moustache est gérée à part)
-        side = smooth(0.075, 0.05, abs(d.x)) if d.y > -0.02 else 1.0
-        lips = math.sqrt((d.x / 0.026) ** 2 + ((d.z + 0.058) / 0.011) ** 2)
-        if lips < 1.0 and d.y < -0.07:
-            return 0.0
-        must = smooth(-0.044, -0.05, d.z) * smooth(-0.033, -0.04, d.z) if False else 0.0
-        t = jaw * side * (0.006 + 0.012 * smooth(-0.05, -0.11, d.z))
-        if full and -0.052 < d.z < -0.036 and abs(d.x) < 0.03 and d.y < -0.07:
-            t = max(t, 0.0045)
-        t += 0.002 * noise.noise(Vector((d.x * 70, d.y * 70, d.z * 30))) * (1 if t > 0 else 0)
-        return t * s if t > 0.0006 else 0.0
-    return [D.surface_patch(head, 'beard', th, 0.0006 * s, mat, rim=0.0)]
-
-
-def make_brows(head, c, s, mat, thick=1.0):
-    def th(v):
-        d = (v - c) / s
-        if d.y > -0.04:
-            return 0.0
-        for sx in (-1, 1):
-            x = d.x * sx
-            if 0.008 < x < 0.05:
-                u = (x - 0.008) / 0.042
-                zc = 0.024 + 0.006 * math.sin(u * math.pi * 0.9) - 0.004 * u
-                hw = (0.0045 * (1 - 0.6 * u) + 0.0012) * thick
-                if abs(d.z - zc) < hw:
-                    return 0.0012 * s
-        return 0.0
-    return [D.surface_patch(head, 'brows', th, 0.0003 * s, mat, rim=0.0)]
 
 
 # ---------------------------------------------------------------- couvre-chefs
@@ -222,32 +135,70 @@ def goggles(bvh, c, s, frame, lens, z=0.062):
     return out
 
 
+def smooth_loop(pts, it=4, closed=True):
+    """Lisse une boucle de points (bords de vêtements issus du maillage : pas de zigzag)."""
+    P = [Vector(q) for q in pts]
+    n = len(P)
+    for _ in range(it):
+        Q = []
+        for i in range(n):
+            if not closed and (i == 0 or i == n - 1):
+                Q.append(P[i]); continue
+            a, b = P[(i - 1) % n], P[(i + 1) % n]
+            Q.append(P[i] * 0.5 + (a + b) * 0.25)
+        P = Q
+    return P
+
+
+def trim_inside(o, fn, thr):
+    """Retire les sommets cachés à l'intérieur d'un volume (SDF fn < thr)."""
+    import bmesh
+    P = np.array([x.co[:] for x in o.data.vertices])
+    if not len(P):
+        return
+    inside = fn(P) < thr
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(inside)[0]], context='VERTS')
+    bm.to_mesh(o.data); bm.free()
+
+
 # ---------------------------------------------------------------- personnages
 
+POSES = (('menu_rifle', 20, -28), ('aim_pistol', 5, -40), ('run', 4, -70), ('run', 19, -110), ('walk', 8, -70), ('down', 10, -40))
+
+
+def pose_previews(arm, spec, s):
+    for clip, fr, az in POSES:
+        arm.animation_data.action = bpy.data.actions[clip]
+        bpy.context.scene.frame_set(fr)
+        B.preview(PREVIEW + spec['id'] + '_' + clip + str(fr) + '.jpg', target=(0, 0, 0.9 * s), dist=3.1, el=6, az=az, res=(480, 640), samples=12)
+    arm.animation_data.action = None
+
+
 SPECS = {
-    'nova': dict(id='nova', name='Maxime', p={'scale': 1.0, 'headk': 1.03}, skin='#d6a585', hair='#3a271a', hair2='#6a4a30', hairstyle='short', iris='#5a7a4a', stubble=0.35,
+    'nova': dict(id='nova', name='Maxime', p={'scale': 1.0, 'headk': 1.3}, skin='#d6a585', hair='#3a271a', hair2='#6a4a30', hairstyle='short', iris='#5a7a4a', stubble=0.35,
                  top=('hoodie', '#2f5f8f'), pants=('denim', '#2c3a58'), boots='#6e4628', backpack=True),
-    'orbis': dict(id='orbis', name='Hugo', p={'scale': 0.98, 'headk': 1.03}, skin='#e6b898', hair='#9a4a22', hair2='#c86a32', hairstyle='under', iris='#6a8aa8', stubble=0.0,
+    'orbis': dict(id='orbis', name='Hugo', p={'scale': 0.98, 'headk': 1.3}, skin='#e6b898', hair='#9a4a22', hair2='#c86a32', hairstyle='under', iris='#6a8aa8', stubble=0.0,
                   hat='santa', top=('parka', '#3f7a4c'), pants=('cargo', '#7c7052'), boots='#3a2c22', scarf='#efe6d2', gloves='#5a5a5a'),
-    'volt': dict(id='volt', name='Marquis', p={'scale': 1.02, 'shoulders': 1.04, 'nose': 1.06, 'lips': 1.25, 'headk': 1.03}, skin='#6e4630', hair='#120e0c', hair2='#2a201a', hairstyle='curly', iris='#3a2a1a', stubble=0.3,
+    'volt': dict(id='volt', name='Marquis', p={'scale': 1.02, 'shoulders': 1.04, 'nose': 1.06, 'lips': 1.2, 'headk': 1.3}, skin='#6e4630', hair='#120e0c', hair2='#2a201a', hairstyle='curly', iris='#3a2a1a', stubble=0.3,
                  goggles=True, lens='#e09a2a', top=('work', '#e0aa2c'), pants=('work', '#34424c'), boots='#4a3220', gloves='#2a2a2a', toolbelt=True),
-    'titan': dict(id='titan', name='Gaston', p={'scale': 1.06, 'shoulders': 1.1, 'belly': 1.22, 'chestw': 1.06, 'arms': 1.14, 'legs': 1.1, 'jaw': 1.1, 'neckw': 1.22, 'muscle': 1.1, 'headk': 1.02},
+    'titan': dict(id='titan', name='Gaston', p={'scale': 1.06, 'shoulders': 1.1, 'belly': 1.22, 'chestw': 1.06, 'arms': 1.14, 'legs': 1.1, 'jaw': 1.1, 'neckw': 1.14, 'muscle': 1.1, 'headk': 1.24},
                   skin='#d09878', hair='#4a2e1a', hair2='#7a5030', hairstyle='buzz', beard=True, iris='#5a4a3a', stubble=0.0,
                   top=('plaid', '#b02a22'), pants=('denim', '#2f3d58'), boots='#5a3a22', belt=True),
-    'rex': dict(id='rex', name='Rex', p={'scale': 1.03, 'shoulders': 1.06, 'muscle': 1.08, 'headk': 1.02}, skin='#b8825e', hair='#2a1e16', hairstyle='buzz', iris='#4a5a3a', stubble=0.6,
+    'rex': dict(id='rex', name='Rex', p={'scale': 1.03, 'shoulders': 1.06, 'muscle': 1.08, 'headk': 1.27}, skin='#b8825e', hair='#2a1e16', hairstyle='buzz', iris='#4a5a3a', stubble=0.6,
                 hat='helmet', top=('camo', None), pants=('camo', None), boots='#1c1a18', gloves='#1e1e1e', vest=True),
-    'lina': dict(id='lina', name='Lina', p={'scale': 0.95, 'female': 1.0, 'shoulders': 0.9, 'hips': 1.04, 'jaw': 0.88, 'nose': 0.86, 'lips': 1.2, 'neckw': 0.85, 'chestw': 0.92, 'arms': 0.9, 'muscle': 0.85, 'handk': 0.92, 'headk': 1.03},
+    'lina': dict(id='lina', name='Lina', p={'scale': 0.95, 'female': 1.0, 'shoulders': 0.9, 'hips': 1.04, 'jaw': 0.88, 'nose': 0.86, 'lips': 1.2, 'neckw': 0.85, 'chestw': 0.92, 'arms': 0.9, 'muscle': 0.85, 'handk': 0.92, 'headk': 1.3},
                  skin='#f0c2a4', hair='#a8301e', hair2='#d8502e', hairstyle='pony', iris='#4a8a5a', stubble=0.0, brow=0.75, goggles=True, lens='#3a7a9a',
                  top=('fire', '#cda65a'), pants=('fire', '#b4924e'), boots='#222222', gloves='#6a4a2c'),
 }
 
 TOPS = {  # matière, longueur (ourlet), décalage (épaisseur du vêtement), capuche, col, manches
-    'hoodie': dict(hem=0.89, off=0.017, hood=True, collar=0.012, cuff=0.011, band=0.011, neckr=0.074),
-    'parka': dict(hem=0.8, off=0.03, collar=0.024, cuff=0.014, fur=True, band=0.01, neckr=0.078),
-    'work': dict(hem=0.9, off=0.018, collar=0.013, cuff=0.01, band=0.009, neckr=0.074),
+    'hoodie': dict(hem=0.9, off=0.014, hood=True, collar=0.012, cuff=0.011, band=0.011, neckr=0.074),
+    'parka': dict(hem=0.9, off=0.02, collar=0.024, cuff=0.014, fur=True, band=0.01, neckr=0.078),
+    'work': dict(hem=0.9, off=0.014, collar=0.013, cuff=0.01, band=0.009, neckr=0.074),
     'plaid': dict(hem=0.93, off=0.009, collar=0.011, cuff=0.008, neckr=0.07),
-    'camo': dict(hem=0.92, off=0.013, collar=0.011, cuff=0.009, neckr=0.07),
-    'fire': dict(hem=0.78, off=0.028, collar=0.02, cuff=0.013, stripes=True, band=0.008, neckr=0.076),
+    'camo': dict(hem=0.92, off=0.011, collar=0.011, cuff=0.009, neckr=0.07),
+    'fire': dict(hem=0.9, off=0.018, collar=0.02, cuff=0.013, stripes=True, band=0.008, neckr=0.076),
 }
 
 
@@ -269,16 +220,20 @@ def build(spec):
     B.reset()
     p = spec['p']
     s = p.get('scale', 1.0)
+    p = dict(p, neckin=0.8)
     J = H.skeleton(p)
     # ---- anatomie
     sh, lo, hi = AN.body_sdf(p, J)
     v, f = SDF.mesh(sh, lo, hi, 0.0062 * VOX)
     body = SDF.to_blender('body', v, f)
     B.decimate_to(body, 21000)
-    hs, lo, hi, eyes = AN.head_sdf(p, J)
+    hs, lo, hi, eyes, openings = F.head_sdf(p, J)
     v, f = SDF.mesh(hs, lo, hi, 0.0016 * VOX)
     head = SDF.to_blender('head', v, f)
-    B.decimate_to(head, 7500)
+    # jonction du cou : chaque peau perd ce qui est caché dans l'autre (pas de surfaces superposées)
+    trim_inside(head, sh, -0.0025)
+    trim_inside(body, hs, -0.0025)
+    B.decimate_to(head, 9000)
     hands = []
     for side in ('L', 'R'):
         s2, lo, hi = AN.hand_sdf(p, J, side)
@@ -286,16 +241,16 @@ def build(spec):
         o = SDF.to_blender('hand' + side, v, f)
         B.decimate_to(o, 2200)
         hands.append(o)
-    c3, hk = AN.head_center(p, J)
+    c3, hk = F.head_center(p, J)
     c = V3(c3)
-    skin_m = M.skin('skin_' + spec['id'], spec['skin'], spec.get('stubble', 0.0))
+    skin_m = M.skin_toon('skin_' + spec['id'], spec['skin'], spec.get('stubble', 0.0))
     for o in [body, head] + hands:
         B.set_mat(o, skin_m)
     # régions de peau du visage (lèvres, barbe naissante, rougeurs)
     me = head.data
     attr = me.color_attributes.new('reg', 'FLOAT_COLOR', 'POINT')
     for vv in me.vertices:
-        l, st, bl = AN.face_regions(np.array(vv.co[:]), c3, hk)
+        l, st, bl = F.face_regions(np.array(vv.co[:]), c3, hk)
         attr.data[vv.index].color = (l, st, bl, 1)
     # ---- squelette (avec doigts) et poids du corps
     fj = {sd: AN.finger_joints(p, J, sd) for sd in ('L', 'R')}
@@ -316,18 +271,18 @@ def build(spec):
     topm = top_mat(kind, col)
     pk, pc = spec['pants']
     pm = M.denim('pants', pc) if pk == 'denim' else M.camo('pants') if pk == 'camo' else M.fabric('pants', pc, '#2a2a22', weave=650, dirt=0.18)
-    pants_off = 0.009 if pk != 'fire' else 0.018
+    pants_off = 0.009 if pk != 'fire' else 0.013
     waist = 1.05 * s
     pieces = []
     pants = D.shell(body, 'pants', {'torso', 'leg.L', 'leg.R'}, [((0, 0, waist), (0, 0.12, 1)), ((0, 0, 0.115 * s), (0, 0, -1))],
-                    pants_off, pm, J, regions, folds=0.0026, seed=1.3, extra_off=lambda q: 0.009 * smooth(0.6 * s, 0.2 * s, q.z))
+                    pants_off, pm, J, regions, folds=0.0014, seed=1.3, drape=6, extra_off=lambda q: 0.009 * smooth(0.6 * s, 0.2 * s, q.z))
     pieces.append(pants)
     cuts = [((0, 0, max(T['hem'], 0.9) * s), (0, 0, -1)), ((0, 0, 1.6 * s), (0, 0, 1))]
     for sd in ('L', 'R'):
         W, E = J['hand.' + sd], J['forearm.' + sd]
         d = (W - E).normalized()
         cuts.append((tuple(W - d * 0.018 * s), tuple(d)))
-    top = D.shell(body, 'top', {'torso', 'arm.L', 'arm.R', 'leg.L', 'leg.R'}, cuts, T['off'], topm, J, regions, folds=0.003, seed=2.1,
+    top = D.shell(body, 'top', {'torso', 'arm.L', 'arm.R', 'leg.L', 'leg.R'}, cuts, T['off'], topm, J, regions, folds=0.0016, seed=2.1, drape=10,
                   neck=((0.0, 0.006 * s), T.get('neckr', 0.072) * s, 1.4 * s),
                   extra_off=(lambda q: 0.004 * smooth(1.2 * s, 1.0 * s, q.z) * smooth(0.95 * s, 1.0 * s, q.z) if T['hem'] < 0.9 else 0.0))
     pieces.append(top)
@@ -355,9 +310,12 @@ def build(spec):
     # col et poignets (tubes posés sur les bords)
     import bmesh
     bmT = bmesh.new(); bmT.from_mesh(top.data)
+    collar_pts = None
     for lp in D.boundary_loops(bmT):
-        pts = [x.co.copy() for x in lp]
+        pts = smooth_loop([x.co.copy() for x in lp], 6)
         cz = sum(q.z for q in pts) / len(pts)
+        if cz > 1.35 * s:
+            collar_pts = pts
         if cz > 1.35 * s:
             m = M.fur('collar', '#cbbd9e') if T.get('fur') else topm
             pieces.append(D.ring_tube('collar', pts[::2], T['collar'] * s, m, seg=10, fluffy=0.25 if T.get('fur') else 0.0))
@@ -375,16 +333,19 @@ def build(spec):
         zip_pts = D.ray_path(bvh_top, [(0, -0.4, z * s) for z in np.linspace(T['hem'] + 0.03, 1.43, 16)], (0, 1, 0), out=0.0025 * s)
         if len(zip_pts) > 3:
             pieces.append(D.band('zip', zip_pts, 0.012 * s, 0.003 * s, M.metal('zip', '#4a4a4a', 0.4)))
-    if T.get('hood'):
-        cz = 1.47 * s
-        hood = SDF.Shape().add(SDF.ellipsoid(np.array([0, 0.11, cz]) * 1.0, np.array([0.13, 0.065, 0.075]) * s, SDF.rot(0.35, 0, 0)))
-        hood.add(SDF.capsule(np.array([-0.1, 0.04, cz - 0.02]), np.array([0.1, 0.04, cz - 0.02]), 0.04 * s), 0.04 * s)
-        v, f = SDF.mesh(hood, np.array([-0.2, -0.05, cz - 0.15]), np.array([0.2, 0.25, cz + 0.12]), 0.005)
-        ho = SDF.to_blender('hood', v, f)
-        D.push_out(ho, D.bvh_of([top, head]), 0.004 * s)
-        B.decimate_to(ho, 2200)
-        B.set_mat(ho, topm)
-        pieces.append(ho)
+    if T.get('hood') and collar_pts:
+        # capuche baissée : bourrelet de tissu posé autour de l'arrière du col
+        cen = sum(collar_pts, Vector()) / len(collar_pts)
+        back = [q for q in collar_pts if q.y > cen.y - 0.01 * s]
+        back.sort(key=lambda q: math.atan2(q.x - cen.x, q.y - cen.y))
+        hp = []
+        for q in back[::2]:
+            out = Vector((q.x - cen.x, q.y - cen.y, 0)).normalized()
+            hp.append(q + out * 0.022 * s + Vector((0, 0, 0.004 * s)))
+        if len(hp) > 4:
+            ho = D.ring_tube('hood', smooth_loop(hp, 4, closed=False), 0.026 * s, topm, seg=12, closed=False)
+            D.push_out(ho, D.bvh_of([top, head]), 0.003 * s)
+            pieces.append(ho)
     # bottes et semelles
     bm_ = M.leather('boots', spec['boots'])
     boots = D.shell(body, 'boots', {'leg.L', 'leg.R'}, [((0, 0, 0.21 * s), (0, 0, 1))], 0.013, bm_, J, regions, folds=0.0012, seed=4.4, rim=0.006)
@@ -459,7 +420,10 @@ def build(spec):
                 if hit[0] is not None:
                     path.append(hit[0] + hit[1] * 0.004 * s)
             if len(path) > 3:
-                pieces.append(D.band('strap', path, 0.04 * s, 0.006 * s, M.fabric('strap', '#222222', '#111111', weave=900)))
+                nr = lambda q, bv=bvs: bv.find_nearest(Vector(q))[1]
+                st_ = B.sweep('strap', path, 0.04 * s, 0.006 * s, normal_hint=nr, samples=5)
+                B.set_mat(st_, M.fabric('strap', '#222222', '#111111', weave=900))
+                pieces.append(st_)
     if spec.get('scarf'):
         # autour du cou (rayons sur le cou seul), puis repoussée hors du col
         ring = D.ray_ring(D.bvh_of([head]), Vector((0, 0.012 * s, 0)), lambda th: (1.488 - 0.012 * math.cos(th)) * s, n=40, out=0.024 * s, start=0.12)
@@ -471,27 +435,38 @@ def build(spec):
         if len(tail) > 2:
             pieces.append(D.band('scarftail', tail, 0.06 * s, 0.012 * s, sm))
     # ---- cheveux, barbe, sourcils, couvre-chef
-    hair_m = M.hair('hair_' + spec['id'], spec['hair'], spec.get('hair2', '#6a5038'))
+    hair_m = M.hair_toon('hair_' + spec['id'], spec['hair'], spec.get('hair2', '#6a5038'))
     headwear = []
     if spec.get('hairstyle'):
-        headwear += make_hair(head, c, hk, spec['hairstyle'], hair_m)
+        hsd, lo, hi = F.hair_sdf(spec['hairstyle'], hs, c3, hk, part=spec.get('part', 1.0))
+        v, f = SDF.mesh(hsd, lo, hi, 0.0017 * VOX)
+        ho = SDF.to_blender('hair', v, f)
+        trim_inside(ho, hs, -0.002)
+        B.decimate_to(ho, 7000)
+        B.set_mat(ho, hair_m)
+        headwear.append(ho)
     if spec.get('beard'):
-        headwear += make_beard(head, c, hk, hair_m)
-    headwear += make_brows(head, c, hk, hair_m, spec.get('brow', 1.0))
-    eye_m = M.eye('eye_' + spec['id'], spec.get('iris', '#4a6a8a'))
-    lash_m = M.simple('lash', '#120d0a', 0.7)
+        bsd, lo, hi = F.beard_sdf(hs, c3, hk)
+        v, f = SDF.mesh(bsd, lo, hi, 0.0016 * VOX)
+        bo = SDF.to_blender('hairbeard', v, f)
+        trim_inside(bo, hs, -0.002)
+        B.decimate_to(bo, 3500)
+        B.set_mat(bo, hair_m)
+        headwear.append(bo)
+    lash_m = M.simple('lash', '#17110d', 0.6)
+    nrm = F.head_normal(hs)
+    for (e, (op, edge)), sx in zip(zip(eyes, openings), (-1, 1)):
+        pts = F.lash_points(e, edge, hk, sx)
+        n = len(pts)
+        rad = [hk * (0.0005 + 0.0009 * math.sin(min(1, (k / (n - 1)) * 1.15) * math.pi * 0.62)) for k in range(n)]
+        headwear.append(F.taper_tube('lash', pts, rad, lash_m, seg=6, flat=0.55, outward=lambda q, e=e: (q - e) / np.linalg.norm(q - e)))
+        bp = F.brow_points(hs, c3, hk, sx, spec.get('arch', 1.0))
+        n = len(bp)
+        rad = [hk * spec.get('brow', 1.0) * (0.0042 - 0.0025 * (k / (n - 1)) ** 1.3) for k in range(n)]
+        headwear.append(F.taper_tube('brow', bp, rad, hair_m, seg=8, flat=0.45, outward=nrm))
+    eye_m = M.eye_toon('eye_' + spec['id'], spec.get('iris', '#4a6a8a'))
     for e in eyes:
-        # ligne de cils le long du bord de la paupière supérieure
-        E = Vector(e.tolist())
-        pts = []
-        for k in range(13):
-            th = math.radians(10 + 160 * k / 12)
-            dx = 0.0118 * math.cos(th) * hk; dz = (0.0046 * math.sin(th) - 0.0004) * hk
-            dy = -math.sqrt(max(0.0, (0.0137 * hk) ** 2 - dx * dx - dz * dz))
-            pts.append(E + Vector((dx, dy, dz)))
-        headwear.append(D.ring_tube('lash', pts, 0.00065 * hk, lash_m, seg=5, closed=False))
-    for e in eyes:
-        eb = B.prim('sphere', 'eye', size=(0.0123 * hk,) * 3, loc=tuple(e), seg=20, rings=14)
+        eb = B.prim('sphere', 'eye', size=(F.EYE_R * hk,) * 3, loc=tuple(e), seg=32, rings=20)
         B.shade_smooth(eb)
         B.set_mat(eb, eye_m)
         headwear.append(eb)
@@ -514,6 +489,9 @@ def build(spec):
         if not len(o.data.vertices) or len(o.vertex_groups):
             continue  # les couches de vêtements ont déjà les poids exacts du corps
         D.copy_weights(o, body)
+    for o in pieces:
+        if o.name.split('.')[0] in ('top', 'hemband', 'zip', 'stripe', 'coat', 'vest'):
+            D.relax_legs(o)
     # ---- on retire la peau cachée sous les vêtements (garde le cou, les poignets et ce qui dépasse)
     bvh_cloth = D.bvh_of([pants, top, boots])
     keep = []
@@ -539,20 +517,30 @@ def build(spec):
     if PREVIEW:
         B.preview(PREVIEW + spec['id'] + '_pre.jpg', target=(0, 0, 0.92 * s), dist=3.1, el=6, az=-28, res=(480, 640), samples=12)
         B.preview(PREVIEW + spec['id'] + '_face.jpg', target=tuple(c + Vector((0, 0, -0.01))), dist=0.8, el=4, az=-22, res=(420, 420), samples=16)
+        B.preview(PREVIEW + spec['id'] + '_torso.jpg', target=(0, 0, 1.36 * s), dist=1.25, el=12, az=-20, res=(520, 520), samples=16)
+        if os.environ.get('NOBAKE'):
+            # contrôle rapide (textures non cuites) : poses des animations et modèle d'essai hors du jeu
+            for name, frames, fn in A.SURVIVOR_CLIPS:
+                R.bake_clip(arm, name, frames, fn(J, s))
+            R.reset_pose(arm)
+            pose_previews(arm, spec, s)
+            bpy.context.scene.frame_set(1)
+            B.export_glb(PREVIEW + 'survivor_' + spec['id'] + '.glb', [arm, obj], anim=True)
+            return
+    E3 = [V3(e) for e in eyes]
+
     def boost(fc):
-        z = fc.calc_center_median().z
-        return 2.4 if z > 1.52 * s else 1.0
+        q = fc.calc_center_median()
+        if min((q - e).length for e in E3) < 0.024 * hk:
+            return 4.0
+        return 2.4 if q.z > 1.52 * s else 1.0
     K.unwrap(obj, 0.002, boost)
     K.bake_all(obj, 'surv_' + spec['id'], 2048, ao_samples=32)
     for name, frames, fn in A.SURVIVOR_CLIPS:
         R.bake_clip(arm, name, frames, fn(J, s))
     R.reset_pose(arm)
     if PREVIEW:
-        for clip, fr, az in (('menu_rifle', 20, -28), ('aim_pistol', 5, -40), ('run', 6, -70)):
-            arm.animation_data.action = bpy.data.actions[clip]
-            bpy.context.scene.frame_set(fr)
-            B.preview(PREVIEW + spec['id'] + '_' + clip + '.jpg', target=(0, 0, 0.9 * s), dist=3.1, el=6, az=az, res=(480, 640), samples=12)
-        arm.animation_data.action = None
+        pose_previews(arm, spec, s)
     path = os.path.join(B.MODELS, 'survivor_' + spec['id'] + '.glb')
     bpy.context.scene.frame_set(1)
     B.export_glb(path, [arm, obj], anim=True)

@@ -3,7 +3,7 @@
 // le buste reste orienté vers la visée. L'arme est placée chaque image dans les mains.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { model } from './assets.js';
+import { model, normClip } from './assets.js';
 import { LOOKS } from '../../../shared/data.js';
 
 /**
@@ -25,6 +25,10 @@ export function addRim(mat, color, k) {
 }
 
 export const SCALE = 28.5; // 1 mètre (Blender) = 28,5 unités de jeu
+// La lecture des clips de marche et de course suit la vitesse réelle du personnage : les pieds restent posés au
+// sol. La distance par cycle est mesurée sur le clip lui-même (pied d'appui), donc juste pour chaque gabarit.
+const RUN_ST = 0.22, WALK_ST = 0.6; // part du cycle où le pied gauche est au sol (depuis la phase 0)
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const LOWER = new Set(['root', 'hips', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'toeL', 'toeR']);
 const UP = new THREE.Vector3(0, 1, 0);
 const WEAPON = { blaster: 'pistol', shotgun: 'shotgun', flame: 'flamer' };
@@ -60,9 +64,10 @@ class Rig {
     });
     this.bone = {};
     this.obj.traverse(o => { if (o.isBone) this.bone[o.name] = o; });
+
     this.mixer = new THREE.AnimationMixer(this.obj);
     const C = {};
-    for (const c of gltf.animations) C[c.name] = c;
+    for (const c of gltf.animations) C[c.name] = normClip(c);
     const act = (clip, loop = true) => {
       const a = this.mixer.clipAction(clip);
       a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
@@ -71,14 +76,30 @@ class Rig {
       return a;
     };
     this.a = {
-      idleLo: act(splitClip(C.idle, true)), runLo: act(splitClip(C.run, true)),
+      idleLo: act(splitClip(C.idle, true)), runLo: act(splitClip(C.run, true)), walkLo: act(splitClip(C.walk || C.run, true)),
       pistolUp: act(splitClip(C.aim_pistol, false)), rifleUp: act(splitClip(C.aim_rifle, false)),
       idleUp: act(splitClip(C.idle, false)),
       dodge: act(C.dodge, false), down: act(C.down),
       menuP: act(C.menu_pistol), menuR: act(C.menu_rifle),
     };
+    this.runM = this.stride(this.a.runLo, RUN_ST);
+    this.walkM = C.walk ? this.stride(this.a.walkLo, WALK_ST) : this.runM;
     this.a.dodge.paused = true;
+    // marche et course partagent une même phase (pilotée par la distance parcourue)
+    this.a.runLo.timeScale = 0; this.a.walkLo.timeScale = 0;
     this.w = {};
+  }
+  // Distance parcourue par cycle (m), lue sur le clip : déplacement de l'avant-pied gauche (posé) pendant son appui
+  stride(a, st) {
+    const foot = this.bone.toeL || this.bone.footL, d = a.getClip().duration, P = [];
+    if (!foot) return 2;
+    a.setEffectiveWeight(1);
+    for (const ph of [st * 0.15, st * 0.75]) {
+      a.time = ph * d; this.mixer.update(0); this.obj.updateMatrixWorld(true);
+      P.push(foot.getWorldPosition(new THREE.Vector3()));
+    }
+    a.setEffectiveWeight(0); a.time = 0; this.mixer.update(0);
+    return Math.hypot(P[1].x - P[0].x, P[1].z - P[0].z) / SCALE / (st * 0.6);
   }
   weights(w) {
     for (const k in this.a) {
@@ -99,7 +120,7 @@ export class Survivor {
     this.rig = null;
     this.look = null; this.kit = null; this.base = 1;
     this.held = 'pistol';
-    this.st = { run: 0, lx: 0, lz: 0, yawOff: 0, dodge: 0, dodgeA: 0, dashed: false, back: false };
+    this.st = { run: 0, lx: 0, lz: 0, yawOff: 0, dodge: 0, dodgeA: 0, dashed: false, back: false, spd: 0, ph: 0, lean: 0 };
     // Armes (gabarits partagés, clonés par instance)
     this.wep = {};
     weapons().then(g => {
@@ -177,6 +198,12 @@ export class Survivor {
     // le buste se tourne vers la visée ; au-delà de ~110° on court à reculons. Tout est lissé.
     const moving = !!p.moving && !p.down;
     S.run += ((moving ? 1 : 0) - S.run) * (1 - Math.exp(-dt * 9));
+    // vitesse réelle (positions successives), lissée ; les téléportations sont écrêtées
+    if (S.px !== undefined && dt > 0) {
+      const v = moving ? Math.min(Math.hypot(p.x - S.px, p.y - S.py) / dt, 700) : 0;
+      S.spd += (v - S.spd) * (1 - Math.exp(-dt * 10));
+    }
+    S.px = p.x; S.py = p.y;
     // roulade : démarre avec l'esquive, dure un peu plus longtemps que le déplacement
     if (p.dashT > 0 && !S.dashed) { S.dashed = true; S.dodge = 0.42; S.dodgeA = Math.atan2(p.dvy || p.lmy || 0, p.dvx || p.lmx || 1); }
     if (p.dashT <= 0) S.dashed = false;
@@ -193,9 +220,14 @@ export class Survivor {
     } else S.back = false;
     if (S.legsA === undefined) S.legsA = legsTarget;
     S.legsA += wrap(legsTarget - S.legsA) * (1 - Math.exp(-dt * 11));
+    const turn = wrap(S.legsA - (S.prevLegs === undefined ? S.legsA : S.prevLegs)) / Math.max(dt, 1e-3);
+    S.prevLegs = S.legsA;
     let legsA = S.legsA;
     if (S.dodge > 0) legsA = S.dodgeA;
-    root.rotation.set(0, Math.PI / 2 - legsA, 0);
+    // le corps penche vers l'intérieur des virages en courant
+    const leanT = Math.max(-0.13, Math.min(0.13, turn * 0.035 * S.run * Math.min(1, S.spd / 150)));
+    S.lean += (leanT - S.lean) * (1 - Math.exp(-dt * 8));
+    root.rotation.set(0, Math.PI / 2 - legsA, S.dodge > 0 ? 0 : S.lean);
     // rotation du buste vers la visée (repère trois.js : lacet = -angle de jeu)
     const twistT = S.dodge > 0 ? 0 : Math.max(-1.9, Math.min(1.9, wrap(legsA - p.aim)));
     S.yawOff += (twistT - S.yawOff) * (1 - Math.exp(-dt * 16));
@@ -204,10 +236,15 @@ export class Survivor {
     if (!R) return;
     const dn = p.down ? 1 : 0, d = dk * (1 - dn);
     const up = this.long ? 'rifleUp' : 'pistolUp';
-    const w = { idleLo: (1 - S.run) * (1 - d) * (1 - dn), runLo: S.run * (1 - d) * (1 - dn), dodge: d, down: dn };
+    // marche → course selon la vitesse (m/s dans le repère du modèle), phase commune avancée par la distance
+    const ms = S.spd / (SCALE * this.base), kRun = sstep(1.1, 2.0, ms), loco = S.run * (1 - d) * (1 - dn);
+    const w = { idleLo: (1 - S.run) * (1 - d) * (1 - dn), walkLo: loco * (1 - kRun), runLo: loco * kRun, dodge: d, down: dn };
     w[up] = (1 - d) * (1 - dn);
     R.weights(w);
-    R.a.runLo.timeScale = S.back ? -1.35 : 1.5;
+    const cyc = R.walkM + (R.runM - R.walkM) * kRun;
+    S.ph = (S.ph + (S.back ? -1 : 1) * dt * ms / cyc + 1) % 1;
+    R.a.runLo.time = S.ph * R.a.runLo.getClip().duration;
+    R.a.walkLo.time = S.ph * R.a.walkLo.getClip().duration;
     if (S.dodge > 0) R.a.dodge.time = (1 - S.dodge / 0.42) * R.a.dodge.getClip().duration;
     R.mixer.update(dt);
     const b = R.bone;
@@ -220,6 +257,12 @@ export class Survivor {
     }
     // recul de l'arme : léger mouvement du buste
     if (b.chest && p.recoil > 0) { Q1.setFromAxisAngle(V1.set(1, 0, 0), -p.recoil * 0.05); b.chest.quaternion.multiply(Q1); }
+    // coup reçu : le buste et la tête encaissent vers l'arrière
+    if (b.chest && p.hurtT > 0 && !p.down) {
+      const u = 1 - Math.min(1, p.hurtT / 0.25), k = u < 0.15 ? sstep(0, 0.15, u) : 1 - sstep(0.15, 1, u);
+      Q1.setFromAxisAngle(V1.set(1, 0, 0), -0.22 * k); b.chest.quaternion.multiply(Q1);
+      if (b.head) { Q1.setFromAxisAngle(V1.set(1, 0, 0), -0.18 * k); b.head.quaternion.multiply(Q1); }
+    }
     // coupe du bois : le buste frappe en rythme (la hache est posée par le rendu de la base)
     if (p.chopping === 1 && b.chest && b.spine) {
       const k = Math.sin(performance.now() / 1000 * 15);
