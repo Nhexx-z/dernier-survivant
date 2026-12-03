@@ -18,7 +18,7 @@ for (const theme of ['dark', 'light']) {
   await pg.goto(URL + '/play.html');
   await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', null, { timeout: 60000 });
   await pg.waitForTimeout(1200);
-  const shots = theme === 'dark' ? ['home', 'bCredits', 'bSettings', 'bMulti', 'bShop'] : ['bCredits'];
+  const shots = theme === 'dark' ? ['home', 'bPass', 'bSettings', 'bStats', 'bShop', 'bMode'] : ['bPass'];
   for (const id of shots) {
     if (id !== 'home') { await pg.click('#' + id); await pg.waitForTimeout(500); }
     await pg.screenshot({ path: `${OUT}theme-${theme}-${id}.png` });
@@ -37,8 +37,8 @@ for (const theme of ['dark', 'light']) {
     await pg.screenshot({ path: OUT + 'theme-dark-hud.png' });
     // Le bouton lune/soleil bascule bien le thème
     await pg.evaluate(() => { const a = window.__app; a.endSession(); a.menus.refreshHome(); a.setState('menu', 'home'); });
-    await pg.click('#hTheme'); await pg.waitForTimeout(200);
-    console.log('après clic sur le bouton :', await pg.evaluate(() => document.documentElement.dataset.theme));
+    await pg.click('#bSettings'); await pg.click('.tab[data-t="gfx"]'); await pg.click('#setTheme [data-v="light"]'); await pg.waitForTimeout(200);
+    console.log('après choix « Clair » dans les réglages :', await pg.evaluate(() => document.documentElement.dataset.theme));
   }
   await ctx.close();
 }

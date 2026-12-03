@@ -25,38 +25,33 @@
 
 <!-- Accueil -->
 <div id="home" class="overlay">
-  <div class="topbar">
-    <div class="lvlbox" id="hLvlBox" title="Niveau de compte">
-      <div class="shield" id="hLvl">1</div>
-      <div class="lvlinfo"><div class="pname" id="hName">Survivant</div><div class="xpbar"><i id="hXp"></i><span id="hXpT">0 / 100</span></div></div>
-    </div>
-    <div class="tb-right">
-      <div class="cur static" id="hBest"></div>
-      <button class="cur" id="hCoins" aria-label="Pièces"></button>
-      <button class="cur" id="hGems" aria-label="Gemmes"></button>
-      <button class="sqbtn" id="hTheme" aria-label="Mode sombre"></button>
-      <button class="sqbtn" id="hProfile" aria-label="Compte en ligne"></button>
-      <button class="sqbtn" id="hGear" aria-label="Paramètres"></button>
-    </div>
+  <div class="h-top">
+    <button class="h-prof" id="hProfile" aria-label="Profil">
+      <span class="shield" id="hLvl">1</span>
+      <span class="lvlinfo"><span class="pname"><span class="nm" id="hName">Survivant</span><i class="acc-dot" id="hAcc"></i></span><span class="xpbar"><i id="hXp"></i><span id="hXpT">0 / 100</span></span></span>
+    </button>
+    <button class="h-sq" id="bNews" aria-label="Nouveautés"></button>
+    <span class="h-sp"></span>
+    <button class="cur" id="hGems" aria-label="Gemmes"></button>
+    <button class="cur" id="hCoins" aria-label="Pièces"></button>
+    <button class="h-round" id="bSettings" aria-label="Réglages"></button>
   </div>
-  <div class="home-left">
-    <h1 class="logo">DERNIER <span>SURVIVANT</span></h1>
+  <div class="h-side h-left">
+    <button class="h-tile" id="bShop"></button>
+    <button class="h-tile" id="bStats"></button>
+  </div>
+  <div id="charzone"></div>
+  <div class="h-side h-right">
+    <button class="h-tile" id="bFriends"></button>
+    <button class="h-tile" id="bClub"></button>
+  </div>
+  <div class="h-bot">
+    <button class="h-pass" id="bPass"></button>
+    <span class="h-sp"></span>
+    <button class="h-pick" id="bMaps"></button>
+    <button class="h-pick" id="bMode"></button>
     <button class="mbtn play" id="bPlay"></button>
-    <button class="mbtn base" id="bBase"></button>
-    <button class="mbtn multi" id="bMulti"></button>
-    <button class="mbtn" id="bSettings"></button>
-    <button class="mbtn cred" id="bCredits"></button>
-    <div class="minirow">
-      <button class="btn small" id="bMaps"></button>
-      <button class="btn small" id="bShop"></button>
-      <button class="btn small" id="bMissions"></button>
-    </div>
   </div>
-  <div class="home-right">
-    <div class="nametag"><span id="ntFlag"></span><span class="nm" id="ntName">Survivant</span><button id="ntEdit" aria-label="Modifier le pseudo"></button></div>
-    <div id="charzone"></div>
-  </div>
-  <div class="hint" id="homeHint"></div>
 </div>
 
 <!-- Panneaux (remplis par menus.js) -->
@@ -65,7 +60,12 @@
 <div id="pLobby" class="overlay"><div class="panel"></div></div>
 <div id="pSettings" class="overlay"><div class="panel narrow"></div></div>
 <div id="pCredits" class="overlay"><div class="panel narrow"></div></div>
-<div id="pMissions" class="overlay"><div class="panel narrow"></div></div>
+<div id="pPass" class="overlay"><div class="panel wide"></div></div>
+<div id="pMode" class="overlay"><div class="panel"></div></div>
+<div id="pStats" class="overlay"><div class="panel"></div></div>
+<div id="pNews" class="overlay"><div class="panel narrow"></div></div>
+<div id="pFriends" class="overlay"><div class="panel"></div></div>
+<div id="pClub" class="overlay"><div class="panel"></div></div>
 <div id="pShop" class="overlay"><div class="panel narrow"></div></div>
 <div id="pAccount" class="overlay"><div class="panel narrow"></div></div>
 <div id="pLevel" class="overlay"><div class="panel wide"></div></div>

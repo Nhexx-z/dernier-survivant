@@ -26,8 +26,11 @@ Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu cho
 |---|---|
 | **Jeu** | 5 lieux (prairie, forêt, ville, désert, cimetière) avec cycle jour/nuit, 1 survivant, 7 armes et leurs 7 évolutions, 7 bonus passifs, 4 compétences (roulade, Méga-Bombe, rage, tornade), 6 types de zombies de tailles variables, élites, Mastodontes, « nuit sanglante » après 7 minutes |
 | **Défense de base** | Protéger un drapeau contre des vagues de zombies : couper du bois, construire barricades, murs renforcés, pieux et tourelles, réparer ; les zombies cassent ce qui leur barre la route ; tir manuel à la souris |
-| **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance |
+| **Accueil** | Profil (niveau, XP), nouveautés, pièces et gemmes, réglages ; boutique et statistiques à gauche, amis et club à droite ; passe de combat, carte, mode (survie, défense, en ligne) et Jouer en bas |
+| **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance, statistiques cumulées et records |
+| **Passe de combat** | Une saison par mois, 30 paliers de pièces et de gemmes gagnés en jouant (temps, zombies, Mastodontes, vagues, missions) ; récompenses oubliées versées à la fin de la saison ; local, sans achat |
 | **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
+| **Amis et clubs** | Demandes d'ami en direct, présence (en ligne, dans un salon, en partie), rejoindre le salon d'un ami, inviter amis et membres du club dans son salon ; clubs de 30 membres (création, recherche, exclusion par le chef, passation au plus ancien membre). Demande un compte et le serveur en ligne : sur le site statique, ces boutons affichent « Bientôt disponible » |
 | **Compétitif** | Arène partagée ; les victimes remplissent une jauge de malédiction qui envoie une meute vers le rival en tête ; dernier debout gagnant ; MMR façon Elo multi-joueurs ; 6 rangs ; historique ; classement public |
 | **Graphismes** | Direction artistique peinte « fin d'été » : herbe en brins individuels qui ondule au vent et s'écarte au passage, fleurs sauvages en massifs, rochers et arbres stylisés en plusieurs variantes, sol peint (chemins, dunes, litière), particules d'ambiance par lieu ; zombies animés par shader (un seul appel GPU pour toute la horde), 5 profils de qualité dont un mode automatique |
 | **Interface** | Icônes vectorielles (Lucide + icônes maison), aucun emoji, touches modifiables, visée souris ou automatique, manettes, échelle d'interface |
@@ -59,7 +62,7 @@ npm run dev        # client Vite sur http://localhost:5173, serveur sur :8080
 ```
 shared/   simulation du jeu commune au navigateur et au serveur (aucun accès au DOM)
 client/   site + jeu (Vite, Three.js) : rendu, interface, son, réseau
-server/   Node.js : fichiers statiques, API REST (comptes, classement), WebSocket (/ws)
+server/   Node.js : fichiers statiques, API REST (comptes, classement, amis, clubs), WebSocket (/ws)
 tests/    tests unitaires, d'intégration serveur et de bout en bout (Playwright)
 tools/    génération des modèles (Blender) et de l'atlas de feuillage
 docs/     audit, architecture, direction artistique
@@ -119,12 +122,14 @@ Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie 
 ## Tests
 
 ```bash
-npm test                         # simulation (13) + serveur multijoueur (8) : ~45 s
+npm test                         # simulation, passe de combat, serveur multijoueur, amis et clubs (32 tests) : ~1 min
+TEST_DATABASE_URL=postgres://… npm test   # rejoue aussi les tests amis et clubs sur PostgreSQL (base vidée !)
 npm run build && npm start &     # puis, avec Playwright installé :
 node tests/e2e/smoke.mjs         # parcours complet en solo dans un vrai navigateur
 node tests/e2e/online.mjs        # deux navigateurs qui jouent ensemble en ligne
 node tests/e2e/mobile.mjs        # téléphone : deux doigts, capacités, construction, invite de rotation
 node tests/e2e/base.mjs          # mode Défense de base (construction, tir manuel, bois, vague)
+node tests/e2e/social.mjs        # deux navigateurs : comptes, ami, club, invitation dans un salon
 ```
 
 ## Régénérer les modèles et textures
@@ -152,13 +157,15 @@ npm run models:optimize                           # compression meshopt des mod�
 - Pseudos validés côté serveur et toujours échappés à l'affichage.
 - Messages WebSocket limités à 4 Ko et à 60 par seconde.
 - Limite de connexions par IP et vérification de l'origine.
-- Limitation de débit sur l'API d'authentification.
+- Limitation de débit sur l'API d'authentification et sur celle des amis et clubs.
+- Noms et descriptions de club validés côté serveur (caractères invisibles retirés), toujours échappés à l'affichage.
+- Invitations limitées aux amis et aux membres du même club.
 
 **En-têtes HTTP**
 - CSP stricte, `nosniff`, `X-Frame-Options`, `Referrer-Policy`.
 
 **Données publiques**
-- Les identifiants de compte ne sont jamais envoyés aux autres joueurs.
+- En partie, les joueurs sont désignés par un numéro de place, jamais par leur identifiant de compte (celui-ci n'apparaît que dans le classement et les listes d'amis et de club).
 - Aucun secret n'est présent dans le dépôt : la configuration passe par les variables d'environnement.
 
 ## Licences

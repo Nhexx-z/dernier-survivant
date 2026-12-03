@@ -11,7 +11,8 @@ const names = ['heart', 'heart-pulse', 'shield', 'swords', 'sword', 'timer', 'co
   'globe', 'wifi', 'wifi-off', 'refresh-cw', 'check', 'plus', 'gamepad-2', 'keyboard', 'monitor', 'medal', 'crown', 'target', 'loader-circle', 'copy',
   'door-open', 'sparkles', 'circle-help', 'trees', 'fence', 'brick-wall', 'hammer', 'axe', 'castle', 'tree-pine', 'building-2', 'ghost', 'sun', 'moon', 'clock', 'flag', 'info', 'triangle-alert', 'circle-check',
   'biceps-flexed', 'gauge', 'expand', 'briefcase-medical', 'sprout', 'mouse-pointer-2', 'arrow-left', 'list', 'history', 'chart-column', 'gift',
-  'hourglass', 'radio', 'house', 'mail', 'eye', 'smartphone', 'maximize', 'film', 'award', 'circle-dot', 'flame-kindling', 'shield-half', 'mountain'];
+  'hourglass', 'radio', 'house', 'mail', 'eye', 'smartphone', 'maximize', 'film', 'award', 'circle-dot', 'flame-kindling', 'shield-half', 'mountain',
+  'newspaper', 'ticket', 'user-plus', 'user-minus', 'user-check', 'user-x', 'search', 'send', 'calendar', 'chevron-down'];
 const out = {};
 for (const n of names) {
   const svg = readFileSync(join(dir, n + '.svg'), 'utf8');

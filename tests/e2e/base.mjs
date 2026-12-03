@@ -13,7 +13,10 @@ pg.on('pageerror', e => errors.push('page: ' + e.message));
 pg.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 await pg.goto(URL + '/play.html');
 await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', null, { timeout: 90000 });
-await pg.evaluate(() => document.getElementById('bBase').click());
+// mode Défense choisi dans le sélecteur de mode, puis Jouer
+await pg.evaluate(() => document.getElementById('bMode').click());
+await pg.evaluate(() => document.querySelector('[data-mode="base"]').click());
+await pg.evaluate(() => document.getElementById('bPlay').click());
 await pg.waitForFunction(() => window.__app.state === 'play' && window.__app.session.view.base, null, { timeout: 30000 });
 const r = {};
 // construire une barricade : touche 1 puis clic sur le sol devant le survivant

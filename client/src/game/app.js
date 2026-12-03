@@ -16,8 +16,9 @@ import { Menus } from '../ui/menus.js';
 import { Audio } from '../audio/audio.js';
 import { Input, keyLabel } from './input.js';
 import { LocalSession } from './session.js';
-import { loadSave, persist, grantAccountXp } from './save.js';
+import { loadSave, persist, grantAccountXp, BASE_MAPS } from './save.js';
 import { ensureMissions, checkMissions, checkDaily, fmtTime } from './progress.js';
+import { addPassPoints, rollSeason, runPoints, seasonName } from './pass.js';
 import { SURVIVOR, ZT, mapById, nightAt, PLAYER_COLORS, shipById } from '../../../shared/data.js';
 import { CAM_EL } from '../render/core.js';
 import { NetClient } from '../net/client.js';
@@ -106,7 +107,9 @@ export class App {
       this.core.renderer.compile(this.core.scene, this.core.camera);
       this.setLoad(1, 'Prêt !');
       const daily = checkDaily(this.save);
+      const rolled = rollSeason(this.save);
       persist(this.save);
+      if (rolled) setTimeout(() => this.menus.toast(`${seasonName(rolled.season)} terminée : +${rolled.coins} pièces · +${rolled.gems} gemmes`, 'ticket', 'gem'), 1400);
       this.menus.refreshHome();
       this.setState('menu', 'home');
       if (daily) setTimeout(() => this.menus.toast(`+${daily.coins} pièces · +${daily.gems} gemme${daily.gems > 1 ? 's' : ''}`, 'gift', 'gem'), 900);
@@ -199,6 +202,8 @@ export class App {
     }
   }
   currentMap() { return this.session ? this.session.view.map : mapById(this.save.map); }
+  /** Carte réellement jouée dans un mode (la Défense de base n'existe que sur certaines cartes). */
+  mapFor(mode) { const m = this.save.map; return mode === 'base' && !BASE_MAPS.includes(m) ? 'foret' : m; }
 
   /* ---------- Parties ---------- */
   playerDesc(id, shipId, name, color) {
@@ -222,8 +227,7 @@ export class App {
     this.audio.init();
     const s = this.save;
     const players = [this.playerDesc(0, SURVIVOR, s.name, null)];
-    const map = ['prairie', 'foret', 'cimetiere'].includes(s.map) ? s.map : 'foret';
-    this.session = new LocalSession({ mode: 'base', map, players, spawnR: this.spawnR() });
+    this.session = new LocalSession({ mode: 'base', map: this.mapFor('base'), players, spawnR: this.spawnR() });
     this.me = 0;
     this.build.type = null;
     this.beginSession();
@@ -247,11 +251,22 @@ export class App {
     const s = this.save, me = results.players.find(p => p.id === this.me);
     s.coins += coins || 0;
     const ups = me ? grantAccountXp(s, Math.round(me.kills / 5 + results.time / 4 + me.lvl * 4)) : [];
+    let pts = 0, tiers = [];
+    if (me) {
+      const st = s.stats;
+      st.online++; st.kills += me.kills || 0; st.time += results.time || 0; st.coins += coins || 0;
+      pts = runPoints({ time: results.time, kills: me.kills });
+      tiers = addPassPoints(s, pts);
+    }
     persist(s);
+    this.passToast(tiers);
     this.audio.stopMusic();
     if (me && results.mode === 'versus' && me.place === 1) this.audio.play('win'); else this.audio.play('gameover');
-    this.menus.openOver({ local: false, results, coins, ups });
+    this.menus.openOver({ local: false, results, coins, ups, pts });
     if (ups.length) this.menus.toast('Niveau de compte ' + s.alvl + ' !', 'shield', 'gem');
+  }
+  passToast(tiers) {
+    if (tiers.length) setTimeout(() => this.menus.toast(`Passe de combat : palier ${tiers[tiers.length - 1]} atteint !`, 'ticket', 'gem'), 700);
   }
   beginSession() {
     this.fx.clear(); this.fx.localId = this.me;
@@ -380,7 +395,7 @@ export class App {
       this.missionT -= dt;
       if (this.missionT <= 0 && me) {
         this.missionT = 0.5;
-        for (const m of checkMissions(this.save, view, me)) { persist(this.save); this.menus.toast(`Mission accomplie : ${m.text} · +${m.coins} pièces, +1 gemme`, 'circle-check', 'ok'); this.audio.play('mission'); }
+        for (const m of checkMissions(this.save, view, me)) { persist(this.save); this.menus.toast(`Mission accomplie : ${m.text} · +${m.coins} pièces, +1 gemme`, 'circle-check', 'ok'); this.audio.play('mission'); this.passToast(m.tiers); }
       }
       if (!this.flags.record && this.save.best > 30 && view.t > this.save.best) { this.flags.record = true; this.showBanner('NOUVEAU RECORD', 'trophy', '#ffcb3d', 2.5); this.audio.play('chest'); }
     }
@@ -479,8 +494,8 @@ export class App {
   }
   finishLocal() {
     const S = this.session, w = S.world, p = w.players[0], save = this.save;
-    for (const m of checkMissions(save, w, p)) this.menus.toast(`Mission accomplie : ${m.text}`, 'circle-check', 'ok');
-    const before = { maps: null };
+    const tiers = [];
+    for (const m of checkMissions(save, w, p)) { this.menus.toast(`Mission accomplie : ${m.text}`, 'circle-check', 'ok'); tiers.push(...m.tiers); }
     const earned = w.players.reduce((a, q) => a + w.earnings(q), 0) + (w.base ? w.base.wave * 25 : 0);
     if (w.base) save.bestWave = Math.max(save.bestWave || 0, w.base.wave);
     const prevBest = save.best;
@@ -496,10 +511,16 @@ export class App {
     save.bestKills = Math.max(save.bestKills, p.kills);
     save.bestLvl = Math.max(save.bestLvl, p.lvl);
     save.bestCombo = Math.max(save.bestCombo, p.bestCombo);
+    const st = save.stats;
+    st.kills += kills; st.time += w.t; st.boss += w.bossKills || 0; st.coins += earned;
+    st.elites += w.players.reduce((a, q) => a + (q.eliteKills || 0), 0);
+    if (w.base) st.base++;
+    const pts = runPoints({ time: w.t, kills, boss: w.bossKills || 0, waves: w.base ? Math.max(0, w.base.wave - 1) : 0 });
+    tiers.push(...addPassPoints(save, pts));
     persist(save);
     this.audio.stopMusic();
-    this.menus.openOver({ local: true, rec, earned, axp, ups, axpBefore, world: w, player: p });
-    void before;
+    this.menus.openOver({ local: true, rec, earned, axp, ups, axpBefore, world: w, player: p, pts });
+    this.passToast(tiers);
   }
 
   /* ---------- Rendu ---------- */

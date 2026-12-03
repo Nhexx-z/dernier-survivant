@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { createStore } from './store.js';
 import { Auth } from './auth.js';
 import { Hub } from './hub.js';
+import { Social } from './social.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = +process.env.PORT || 8080;
@@ -54,8 +55,23 @@ export async function start(opts = {}) {
   const store = opts.store || await createStore();
   const auth = new Auth(store);
   const hub = new Hub({ store, auth });
+  const social = new Social({ store, hub });
+  hub.social = social;
+  // Routes des amis et des clubs (compte obligatoire) : [méthode, fonction]
+  const SOCIAL = {
+    '/api/friends': ['GET', u => social.friends(u)],
+    '/api/friends/add': ['POST', (u, b) => social.request(u, b.name)],
+    '/api/friends/accept': ['POST', (u, b) => social.accept(u, b.id)],
+    '/api/friends/remove': ['POST', (u, b) => social.remove(u, b.id)],
+    '/api/club': ['GET', u => social.myClub(u)],
+    '/api/clubs': ['GET', (u, b, url) => social.search(url.searchParams.get('q'))],
+    '/api/club/create': ['POST', (u, b) => social.create(u, b.name, b.desc)],
+    '/api/club/join': ['POST', (u, b) => social.join(u, b.id)],
+    '/api/club/leave': ['POST', u => social.leave(u)],
+    '/api/club/kick': ['POST', (u, b) => social.kick(u, b.id)],
+  };
 
-  async function api(req, res, path) {
+  async function api(req, res, path, url) {
     const ip = ipOf(req);
     // CORS : autorise le site hébergé ailleurs (ex. GitHub Pages) s'il figure dans ALLOWED_ORIGINS
     const origin = req.headers.origin;
@@ -90,6 +106,15 @@ export async function start(opts = {}) {
         return json(res, 200, { matches: await store.history(u.id, 15) });
       }
       if (path === '/api/logout' && req.method === 'POST') { await auth.logout(bearer(req)); return json(res, 200, { ok: true }); }
+      const route = SOCIAL[path];
+      if (route && req.method === route[0]) {
+        if (limited(ip, route[0] === 'GET' ? 'social' : 'socialw', route[0] === 'GET' ? 120 : 40)) return json(res, 429, { error: 'Trop de requêtes, réessaie dans une minute.' });
+        const u = await auth.userFromToken(bearer(req));
+        if (!u) return json(res, 401, { error: 'Connecte-toi à ton compte en ligne.' });
+        const b = route[0] === 'POST' ? await readBody(req) : {};
+        const r = await route[1](u, b && typeof b === 'object' ? b : {}, url);
+        return json(res, r.ok ? 200 : 400, r.ok ? r : { error: r.error });
+      }
       return json(res, 404, { error: 'Introuvable.' });
     } catch (e) {
       console.error('[api]', e.message);
@@ -119,7 +144,7 @@ export async function start(opts = {}) {
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname.startsWith('/api/')) return api(req, res, url.pathname);
+    if (url.pathname.startsWith('/api/')) return api(req, res, url.pathname, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SECURITY); return res.end(); }
     serveStatic(req, res, url.pathname);
   });

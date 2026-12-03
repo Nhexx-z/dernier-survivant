@@ -1,7 +1,9 @@
 // Menus HTML. Tous les textes venant d'autres joueurs passent par esc() : aucune injection possible.
 import { icon, flag, FLAGS } from './icons.js';
 import { MAPS, PERMS, permCost, permCapped, INF, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, ABIL, axpFor, levelReward, mapById, shipById, REVIVE_COST, REVIVE_GEMS } from '../../../shared/data.js';
-import { persist, resetSave, sanitizeName, DEFAULT_KEYS } from '../game/save.js';
+import { persist, resetSave, sanitizeName, DEFAULT_KEYS, BASE_MAPS } from '../game/save.js';
+import { PASS_TIERS, PASS_STEP, PASS_MISSION, passTier, claimable, claimTier, tierReward, rollSeason, seasonName, seasonLeft } from '../game/pass.js';
+import { NEWS, unreadNews } from './news.js';
 import { MISSION_T, mTarget, mReward, mValue, fmtTime, fmtNum } from '../game/progress.js';
 import { keyLabel } from '../game/input.js';
 import { rankOf } from '../../../shared/rating.js';
@@ -9,6 +11,11 @@ import { rankOf } from '../../../shared/rating.js';
 const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ord = n => n + (n === 1 ? 'er' : 'e');
+const HOME_MODES = {
+  solo: { name: 'Survie', icon: 'skull', desc: 'Tiens le plus longtemps possible face aux hordes.' },
+  base: { name: 'Défense', icon: 'castle', desc: 'Protège le drapeau : bois, barricades et tourelles.' },
+  multi: { name: 'En ligne', icon: 'globe', desc: 'Coop jusqu\'à 4, affrontement et classé.' },
+};
 
 export class Menus {
   constructor(app) {
@@ -22,37 +29,39 @@ export class Menus {
   get save() { return this.app.save; }
   buildStatic() {
     const a = this.app;
+    const tile = (id, ic, t, badge) => { $(id).innerHTML = `<span class="ti">${icon(ic)}</span><span class="tl">${t}</span>${badge ? `<span class="badge" id="${badge}"></span>` : ''}`; };
     $('hCoins').innerHTML = `<span class="coin-c">${icon('coin')}</span><span id="mCoins">0</span><i class="plus">${icon('plus')}</i>`;
     $('hGems').innerHTML = `<span class="gem-c">${icon('gem')}</span><span id="mGems">0</span><i class="plus">${icon('plus')}</i>`;
-    $('hProfile').innerHTML = icon('user'); $('hGear').innerHTML = icon('settings');
-    $('hTheme').onclick = () => { const st = this.save.settings; st.theme = this.app.themeDark ? 'light' : 'dark'; persist(this.save); this.app.applyTheme(); this.app.audio.play('click'); };
-    const chev = `<span class="chev">${icon('chevron-right')}</span>`;
-    $('bPlay').innerHTML = `<span class="mi">${icon('play')}</span><span class="mt">JOUER<small id="playMap"></small></span>`;
-    $('bBase').innerHTML = `<span class="mi">${icon('castle')}</span><span class="mt">DÉFENSE DE BASE<small>Protège le drapeau</small></span>${chev}`;
-    $('bMulti').innerHTML = `<span class="mi">${icon('users')}</span><span class="mt">MULTIJOUEUR</span>${chev}`;
-    $('bSettings').innerHTML = `<span class="mi">${icon('settings')}</span><span class="mt">PARAMÈTRES</span>${chev}`;
-    $('bCredits').innerHTML = `<span class="mi">${icon('star')}</span><span class="mt">CRÉDITS</span>${chev}`;
-    $('bMaps').innerHTML = icon('map') + ' Lieux';
-    $('bShop').innerHTML = icon('store') + ' Boutique';
-    $('bMissions').innerHTML = icon('scroll-text') + ' Missions<span class="badge" id="mBadge"></span>';
-    $('ntEdit').innerHTML = icon('pencil');
+    $('bNews').innerHTML = `${icon('newspaper')}<span class="badge" id="nBadge"></span>`;
+    $('bSettings').innerHTML = icon('settings');
+    tile('bShop', 'store', 'Boutique'); tile('bStats', 'chart-column', 'Stats');
+    tile('bFriends', 'users', 'Amis', 'fBadge'); tile('bClub', 'shield', 'Club');
+    $('bPass').innerHTML = `<span class="pi">${icon('ticket')}</span><span class="pt"><b>PASSE DE COMBAT</b><span class="pbar2"><i id="hPassBar"></i><span id="hPassT"></span></span></span><span class="badge" id="pBadge"></span>`;
+    $('bMaps').innerHTML = `<span class="ki" id="hMapIc"></span><span class="kt"><small>Carte</small><b id="hMap"></b></span>`;
+    $('bMode').innerHTML = `<span class="ki" id="hModeIc"></span><span class="kt"><small>Mode</small><b id="hMode"></b></span>`;
+    $('bPlay').innerHTML = `<span class="mt">JOUER</span>`;
     $('pauseBtn').innerHTML = icon('pause');
-    $('homeHint').textContent = '';
-    $('bPlay').onclick = () => a.startLocal();
-    $('bMulti').onclick = () => this.open('pMulti');
-    $('bBase').onclick = () => a.startBase();
-    $('bSettings').onclick = () => this.open('pSettings');
-    $('bCredits').onclick = () => this.open('pCredits');
+    $('bPlay').onclick = () => this.play();
+    $('bMode').onclick = () => this.open('pMode');
     $('bMaps').onclick = () => this.open('pMaps');
+    $('bPass').onclick = () => this.open('pPass');
     $('bShop').onclick = () => this.open('pShop');
-    $('bMissions').onclick = () => this.open('pMissions');
-    $('hGear').onclick = () => this.open('pSettings');
+    $('bStats').onclick = () => this.open('pStats');
+    $('bFriends').onclick = () => this.open('pFriends');
+    $('bClub').onclick = () => this.open('pClub');
+    $('bNews').onclick = () => this.open('pNews');
+    $('bSettings').onclick = () => this.open('pSettings');
     $('hProfile').onclick = () => this.open('pAccount');
-    $('hLvlBox').onclick = () => this.open('pMissions');
     $('hCoins').onclick = () => this.open('pShop');
     $('hGems').onclick = () => { this.open('pShop'); setTimeout(() => { const r = $('gemRow'); if (r && r.animate) r.animate([{ transform: 'scale(1.05)' }, { transform: 'none' }], { duration: 400, iterations: 2 }); }, 60); };
-    $('ntEdit').onclick = () => { this.settingsTab = 'jeu'; this.open('pSettings'); setTimeout(() => { const i = $('setName'); if (i) { i.focus(); i.select(); } }, 60); };
     $('pauseBtn').onclick = () => a.pause();
+  }
+  /** Bouton Jouer : lance le mode choisi. */
+  play() {
+    const a = this.app, m = this.save.mode;
+    if (m === 'base') a.startBase();
+    else if (m === 'multi') this.open('pMulti');
+    else a.startLocal();
   }
   tryFullscreen() {
     if (!this.app.input.touch) return;
@@ -64,15 +73,21 @@ export class Menus {
       else lock();
     } catch (e) { /* rien */ }
   }
-  toast(msg, ic = 'info', kind = '') {
+  toast(msg, ic = 'info', kind = '', action = null) {
     const box = $('toasts');
     const t = document.createElement('div');
     t.className = 'toast ' + kind;
     t.innerHTML = `<span class="ti">${icon(ic)}</span><span></span>`;
     t.lastChild.textContent = msg;
+    if (action) {
+      const b = document.createElement('button');
+      b.className = 'btn small primary'; b.textContent = action.label;
+      b.onclick = () => { t.remove(); action.fn(); };
+      t.classList.add('act'); t.appendChild(b);
+    }
     box.appendChild(t);
     while (box.children.length > 4) box.firstChild.remove();
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 3600);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, action ? 15000 : 3600);
   }
   panel(id) { return $(id).querySelector('.panel'); }
   head(title, ic) { return `<div class="ptitle">${ic ? `<span style="width:40px;height:40px;display:grid;place-items:center;background:var(--yellow);border:3px solid var(--ol);border-radius:12px">${icon(ic)}</span>` : ''}<h2>${title}</h2><button class="close" data-close aria-label="Fermer">${icon('x')}</button></div>`; }
@@ -80,7 +95,8 @@ export class Menus {
   open(id) {
     const a = this.app;
     a.audio.init(); a.audio.play('click');
-    const fn = { pMaps: 'renderMaps', pMulti: 'renderMulti', pSettings: 'renderSettings', pCredits: 'renderCredits', pMissions: 'renderMissions', pShop: 'renderShop', pAccount: 'renderAccount', pLobby: 'renderLobby' }[id];
+    const fn = { pMaps: 'renderMaps', pMulti: 'renderMulti', pSettings: 'renderSettings', pCredits: 'renderCredits', pShop: 'renderShop', pAccount: 'renderAccount', pLobby: 'renderLobby',
+      pMode: 'renderMode', pStats: 'renderStats', pNews: 'renderNews', pPass: 'renderPass', pFriends: 'renderFriends', pClub: 'renderClub' }[id];
     if (fn) this[fn]();
     a.setState(a.session && a.state === 'pause' ? 'pause' : 'menu', id);
     const first = $(id).querySelector('.panel button:not([data-close]), .panel input');
@@ -97,34 +113,44 @@ export class Menus {
 
   /* ---------- Accueil ---------- */
   refreshHome() {
-    const s = this.save, a = this.app;
+    const s = this.save, a = this.app, N = a.net;
     $('mCoins').textContent = fmtNum(s.coins); $('mGems').textContent = fmtNum(s.gems);
     $('hLvl').textContent = s.alvl;
     const need = axpFor(s.alvl);
     $('hXp').style.width = Math.round(Math.min(1, s.axp / need) * 100) + '%';
     $('hXpT').textContent = s.axp + ' / ' + need;
-    const acc = a.net.account;
+    const acc = N.account;
     $('hName').innerHTML = flag(s.flag) + ' ' + esc(acc ? acc.name : s.name);
-    $('ntName').textContent = acc ? acc.name : s.name; $('ntFlag').innerHTML = flag(s.flag);
-    $('hBest').innerHTML = icon('trophy') + ' ' + fmtTime(s.best);
-    const m = mapById(s.map);
-    $('playMap').innerHTML = icon(m.icon) + ' ' + m.name + (m.mult > 1 ? ' · pièces ×' + String(m.mult).replace('.', ',') : '');
-    const ready = s.missions.filter(x => !x.lock).length;
-    const b = $('mBadge'); b.textContent = ready; b.style.display = ready ? '' : 'none';
-    $('hProfile').classList.toggle('on', !!acc);
+    $('hAcc').className = 'acc-dot' + (acc ? ' on' : '');
+    $('hAcc').title = acc ? 'Connecté à ton compte en ligne' : '';
+    const m = mapById(a.mapFor(s.mode));
+    $('hMapIc').innerHTML = icon(m.icon); $('hMap').textContent = m.name;
+    const md = HOME_MODES[s.mode];
+    $('hModeIc').innerHTML = icon(md.icon); $('hMode').textContent = md.name;
+    $('bMaps').disabled = false;
+    rollSeason(s);
+    const P = s.pass, tier = passTier(P), full = tier >= PASS_TIERS;
+    $('hPassBar').style.width = (full ? 100 : Math.round((P.pts % PASS_STEP) / PASS_STEP * 100)) + '%';
+    $('hPassT').textContent = full ? 'Palier ' + tier + ' · terminé' : 'Palier ' + tier + ' · ' + (P.pts % PASS_STEP) + ' / ' + PASS_STEP;
+    this.badge('pBadge', claimable(P).length);
+    this.badge('nBadge', unreadNews(s.newsSeen));
+    this.badge('fBadge', N.social ? N.social.incoming : 0);
   }
+  badge(id, n) { const b = $(id); if (!b) return; b.textContent = n > 9 ? '9+' : n; b.style.display = n > 0 ? '' : 'none'; }
   /* ---------- Lieux ---------- */
   mapUnlocked(m) { const s = this.save; return !m.need || s.maps.includes(m.id) || (s.mapBest[m.need.map] || 0) >= m.need.t; }
   renderMaps() {
     const s = this.save, P = this.panel('pMaps');
-    P.innerHTML = this.head('LIEUX', 'map') + `<div class="grid" id="mapGrid"></div>
+    const base = s.mode === 'base';
+    P.innerHTML = this.head('CARTES', 'map') + `<div class="grid" id="mapGrid"></div>
       <div class="btns"><button class="btn primary big" id="bGo">${icon('play')} JOUER</button></div>`;
     const g = $('mapGrid');
     for (const m of MAPS) {
-      const un = this.mapUnlocked(m), sel = s.map === m.id;
+      const un = this.mapUnlocked(m), sel = this.app.mapFor(s.mode) === m.id, noBase = base && !BASE_MAPS.includes(m.id);
       const b = document.createElement('button');
-      b.className = 'tile' + (sel ? ' sel' : '') + (un ? '' : ' locked');
-      const st = un ? (sel ? icon('check') + ' Choisi' : 'Choisir') : `${icon('lock')} Survis ${fmtTime(m.need.t)} en ${mapById(m.need.map).name}<br>ou ${m.cost} ${icon('coin')}`;
+      b.className = 'tile' + (sel ? ' sel' : '') + (un && !noBase ? '' : ' locked');
+      if (noBase) b.disabled = true;
+      const st = noBase ? 'Pas en Défense de base' : un ? (sel ? icon('check') + ' Choisie' : 'Choisir') : `${icon('lock')} Survis ${fmtTime(m.need.t)} en ${mapById(m.need.map).name}<br>ou ${m.cost} ${icon('coin')}`;
       b.innerHTML = `<span class="ti">${icon(m.icon)}</span><b>${m.name}</b><span class="mult">Pièces ×${String(m.mult).replace('.', ',')}${un && s.mapBest[m.id] ? ' · record ' + fmtTime(s.mapBest[m.id]) : ''}</span><span class="st">${st}</span>`;
       b.onclick = () => {
         if (un) { s.map = m.id; persist(s); this.app.audio.play('click'); this.renderMaps(); this.refreshHome(); }
@@ -133,7 +159,7 @@ export class Menus {
       };
       g.appendChild(b);
     }
-    $('bGo').onclick = () => this.app.startLocal();
+    $('bGo').onclick = () => this.play();
     this.wireClose('pMaps');
   }
 
@@ -143,8 +169,8 @@ export class Menus {
     const st = N.status;
     if (st === 'unavailable') {
       P.innerHTML = this.head('MULTIJOUEUR', 'users') + `
-        <div class="mcard" style="align-items:center;text-align:center"><h3>${icon('wifi-off')} Bientôt disponible</h3>
-        <div class="btns" style="margin-top:6px"><button class="btn primary" id="goSolo">${icon('play')} Jouer en solo</button></div></div>`;
+        <div class="soon">${icon('hourglass')}<b>Bientôt disponible</b></div>
+        <div class="btns"><button class="btn primary" id="goSolo">${icon('play')} Jouer en solo</button></div>`;
       $('goSolo').onclick = () => a.startLocal();
       this.wireClose('pMulti');
       return;
@@ -213,6 +239,7 @@ export class Menus {
         ${rk ? `<span class="rank" style="background:${rk.color}">${rk.name}</span>` : ''}<span class="muted">${esc(shipById(p.ship).name)}</span>${p.connected === false ? `<span class="ready">${icon('wifi-off')}</span>` : `<span class="ready ${p.ready || p.host ? 'ok' : ''}">${p.host ? 'Hôte' : p.ready ? 'Prêt' : 'Pas prêt'}</span>`}</div>`; }).join('')}</div>
       ${R.ranked ? '' : `<div class="btns">
         ${host ? `<button class="btn primary big" id="lStart" ${R.players.length >= minP && allReady ? '' : 'disabled'}>${icon('play')} LANCER</button>` : `<button class="btn ${meP && meP.ready ? '' : 'primary'} big" id="lReady">${meP && meP.ready ? icon('x') + ' Pas prêt' : icon('check') + ' Je suis prêt'}</button>`}
+        ${N.account && R.players.length < R.max ? `<button class="btn" id="lInvite">${icon('user-plus')} Inviter des amis</button>` : ''}
         <button class="btn" id="lLeave">${icon('log-out')} Quitter</button></div>
         ${host && R.mode === 'versus' && R.players.length < 2 ? '<p class="tip">Il faut au moins 2 joueurs pour un affrontement.</p>' : ''}
         `}`;
@@ -221,21 +248,28 @@ export class Menus {
     on('lStart', () => N.startRoom());
     on('lReady', () => N.setReady(!(meP && meP.ready)));
     on('lLeave', () => { N.leaveRoom(); this.open('pMulti'); });
+    on('lInvite', () => this.open('pFriends'));
     this.wireClose('pLobby', () => { N.leaveRoom(); this.open('pMulti'); });
   }
 
-  /* ---------- Compte en ligne ---------- */
+  /* ---------- Profil (niveau, pseudo) et compte en ligne ---------- */
   renderAccount() {
-    const a = this.app, N = a.net, P = this.panel('pAccount'), acc = N.account;
+    const a = this.app, N = a.net, P = this.panel('pAccount'), acc = N.account, s = this.save;
+    const need = axpFor(s.alvl);
+    let rew = '';
+    for (let l = s.alvl + 1; l <= s.alvl + 3; l++) { const r = levelReward(l); rew += `<span class="nextlv"><span class="shield sm">${l}</span>+${r.gems} ${icon('gem')} +${r.coins} ${icon('coin')}</span>`; }
+    const head = this.head('PROFIL', 'user') + `
+      <div class="pcard"><span class="shield">${s.alvl}</span><div class="pc-main">
+        <div class="pc-name">${flag(s.flag)} <b>${esc(acc ? acc.name : s.name)}</b>${acc ? '' : `<button class="btn small" id="aEdit">${icon('pencil')} Modifier</button>`}</div>
+        <div class="xpbar big"><i style="width:${Math.round(Math.min(1, s.axp / need) * 100)}%"></i><span>${s.axp} / ${need} XP</span></div></div></div>
+      <div class="nextlvs">${rew}</div>
+      <div class="stitle">${icon('globe')} Compte en ligne</div>`;
     if (N.status === 'unavailable') {
-      P.innerHTML = this.head('COMPTE', 'user') + `<p class="sub">Bientôt disponible.</p>`;
-      this.wireClose('pAccount');
-      return;
-    }
-    if (!acc) {
-      P.innerHTML = this.head('COMPTE', 'user') + `
-        <div class="tabs" style="margin-top:12px"><button class="tab ${this.accTab !== 'reg' ? 'on' : ''}" data-t="log">${icon('log-in')} Connexion</button><button class="tab ${this.accTab === 'reg' ? 'on' : ''}" data-t="reg">${icon('plus')} Créer un compte</button></div>
-        <label class="srow"><span>${icon('user')} Pseudo</span><input type="text" id="aName" maxlength="16" autocomplete="username" spellcheck="false" value="${esc(sanitizeName(this.save.name))}"></label>
+      P.innerHTML = head + `<div class="soon">${icon('hourglass')}<b>Bientôt disponible</b></div>`;
+    } else if (!acc) {
+      P.innerHTML = head + `
+        <div class="tabs"><button class="tab ${this.accTab !== 'reg' ? 'on' : ''}" data-t="log">${icon('log-in')} Connexion</button><button class="tab ${this.accTab === 'reg' ? 'on' : ''}" data-t="reg">${icon('plus')} Créer un compte</button></div>
+        <label class="srow"><span>${icon('user')} Pseudo</span><input type="text" id="aName" maxlength="16" autocomplete="username" spellcheck="false" value="${esc(sanitizeName(s.name))}"></label>
         <label class="srow"><span>${icon('lock')} Mot de passe</span><input type="text" id="aPass" maxlength="72" autocomplete="${this.accTab === 'reg' ? 'new-password' : 'current-password'}" style="-webkit-text-security:disc"></label>
         <p id="aErr" style="color:#b3202d;font-weight:700;min-height:1.2em;margin-top:6px"></p>
         <div class="btns"><button class="btn primary big" id="aGo">${this.accTab === 'reg' ? icon('plus') + ' Créer mon compte' : icon('log-in') + ' Se connecter'}</button></div>
@@ -251,9 +285,9 @@ export class Menus {
       };
     } else {
       const rk = rankOf(acc.mmr);
-      P.innerHTML = this.head('MON PROFIL', 'user') + `
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="rank" style="background:${rk.color};font-size:20px">${icon('shield')} ${rk.name}</span><b style="font-family:var(--fh);font-size:24px">${esc(acc.name)}</b><span class="muted">${Math.round(acc.mmr)} points</span></div>
-        <div class="stats" style="margin-top:14px">
+      P.innerHTML = head + `
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="rank" style="background:${rk.color};font-size:18px">${icon('shield')} ${rk.name}</span><span class="muted">${Math.round(acc.mmr)} points</span></div>
+        <div class="stats" style="margin-top:12px">
           ${this.stat('trophy', acc.wins, 'Victoires')}${this.stat('swords', acc.matches, 'Parties classées')}
           ${this.stat('medal', acc.matches ? Math.round(acc.wins / acc.matches * 100) + ' %' : '—', 'Taux de victoire')}${this.stat('zombie', fmtNum(acc.kills), 'Zombies')}
           ${this.stat('clock', fmtTime(acc.bestTime || 0), 'Plus longue survie')}${this.stat('award', acc.bestPlace ? ord(acc.bestPlace) : '—', 'Meilleure place')}</div>
@@ -266,6 +300,8 @@ export class Menus {
         el.innerHTML = h && h.length ? h.map(m => `<div class="row"><span class="ri">${icon(m.place === 1 ? 'trophy' : 'swords')}</span><div class="rb"><div class="rt">${ord(m.place)} sur ${m.players} · ${esc(mapById(m.map).name)}</div><div class="rd">${new Date(m.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${m.kills} zombies · ${fmtTime(m.time)}</div></div><div class="rw" style="color:${m.delta >= 0 ? '#2f7d1c' : '#b3202d'}">${m.delta >= 0 ? '+' : ''}${Math.round(m.delta)}</div></div>`).join('') : '<p class="muted">Aucune partie classée pour l\'instant.</p>';
       });
     }
+    const ed = $('aEdit');
+    if (ed) ed.onclick = () => { this.settingsTab = 'jeu'; this.open('pSettings'); setTimeout(() => { const i = $('setName'); if (i) { i.focus(); i.select(); } }, 60); };
     this.wireClose('pAccount');
   }
   stat(ic, v, l) { return `<div class="stat"><div class="v">${icon(ic)}${esc(v)}</div><div class="l">${l}</div></div>`; }
@@ -297,7 +333,9 @@ export class Menus {
         <div class="stitle">${icon('gamepad-2')} Manette</div><p class="muted" style="font-size:13px">Stick gauche : bouger · stick droit : viser · A : roulade · B : Méga-Bombe · X : rage · Y : tornade · Start : pause</p>
         <div class="btns"><button class="btn small" id="keyReset">${icon('refresh-cw')} Touches par défaut</button></div>`;
     } else body = `<div class="btns"><button class="btn danger" id="bReset">${icon('triangle-alert')} Effacer la sauvegarde locale</button></div>`;
-    P.innerHTML = this.head('PARAMÈTRES', 'settings') + `<div class="tabs">${[['jeu', 'Jeu', 'gamepad-2'], ['gfx', 'Graphismes', 'monitor'], ['son', 'Son', 'volume-2'], ['ctrl', 'Contrôles', 'keyboard'], ['data', 'Données', 'info']].map(([k, l, ic]) => `<button class="tab ${T === k ? 'on' : ''}" data-t="${k}">${icon(ic)} ${l}</button>`).join('')}</div>${body}`;
+    P.innerHTML = this.head('PARAMÈTRES', 'settings') + `<div class="tabs">${[['jeu', 'Jeu', 'gamepad-2'], ['gfx', 'Graphismes', 'monitor'], ['son', 'Son', 'volume-2'], ['ctrl', 'Contrôles', 'keyboard'], ['data', 'Données', 'info']].map(([k, l, ic]) => `<button class="tab ${T === k ? 'on' : ''}" data-t="${k}">${icon(ic)} ${l}</button>`).join('')}</div>${body}
+      ${a.session ? '' : `<div class="btns"><button class="btn small ghost" id="bCredits">${icon('star')} Crédits</button></div>`}`;
+    const cr = $('bCredits'); if (cr) cr.onclick = () => this.open('pCredits');
     for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.settingsTab = t.dataset.t; a.audio.play('click'); this.renderSettings(); };
     const save = () => persist(s);
     const nm = $('setName');
@@ -339,15 +377,218 @@ export class Menus {
 
   /* ---------- Crédits ---------- */
   renderCredits() {
-    const s = this.save, P = this.panel('pCredits');
+    const P = this.panel('pCredits');
     const goats = [['Maxime', '#4aa8ff'], ['Marquis', '#ff4f5e'], ['Hugo', '#6fd34a'], ['Gaston', '#ffcb3d']];
     P.innerHTML = this.head('CRÉDITS', 'star') + `
       <div class="goats-title">${icon('crown')}<span>LES 4 GOATS</span>${icon('crown')}</div>
       <div class="goats">${goats.map(([n, c], i) => `<div class="goat" style="--gc:${c};animation-delay:${i * 0.09}s"><div class="gav">${n[0]}</div><b>${n}</b><span class="gtag">${icon('crown')} GOAT</span></div>`).join('')}</div>
-      <div class="stitle">${icon('chart-column')} Tes statistiques solo</div>
-      <div class="stats">${this.stat('gamepad-2', s.runs, 'Parties')}${this.stat('clock', fmtTime(s.best), 'Record')}${this.stat('zombie', fmtNum(s.bestKills), 'Zombies (record)')}${this.stat('flame', s.bestCombo, 'Meilleur combo')}${this.stat('star', s.bestLvl, 'Niveau max')}${this.stat('shield', s.alvl, 'Niveau de compte')}</div>
       <p class="legal">Moteur 3D Three.js (MIT) · icônes Lucide (ISC) · polices Lilita One et Inter (OFL)</p>`;
-    this.wireClose('pCredits');
+    this.wireClose('pCredits', () => this.open('pSettings'));
+  }
+
+  /* ---------- Mode de jeu ---------- */
+  renderMode() {
+    const s = this.save, P = this.panel('pMode');
+    P.innerHTML = this.head('MODE DE JEU', 'gamepad-2') + `<div class="modegrid">${Object.entries(HOME_MODES).map(([k, m]) =>
+      `<button class="modecard ${k}${s.mode === k ? ' sel' : ''}" data-mode="${k}"><span class="mi">${icon(m.icon)}</span><b>${m.name}</b><small>${m.desc}</small>${s.mode === k ? `<span class="st">${icon('check')} Choisi</span>` : ''}</button>`).join('')}</div>`;
+    for (const b of P.querySelectorAll('[data-mode]')) b.onclick = () => { s.mode = b.dataset.mode; persist(s); this.back(); };
+    this.wireClose('pMode');
+  }
+
+  /* ---------- Statistiques ---------- */
+  renderStats() {
+    const s = this.save, st = s.stats, P = this.panel('pStats'), N = this.app.net, acc = N.account;
+    const h = Math.floor(st.time / 3600), mn = Math.floor(st.time % 3600 / 60);
+    const total = h ? h + ' h ' + String(mn).padStart(2, '0') : mn + ' min';
+    const maps = MAPS.filter(m => s.mapBest[m.id] > 0);
+    let online = '';
+    if (acc) {
+      const rk = rankOf(acc.mmr);
+      online = `<div class="stitle">${icon('globe')} En ligne · <span class="rank" style="background:${rk.color}">${icon('shield')} ${rk.name} · ${Math.round(acc.mmr)}</span></div>
+        <div class="stats">${this.stat('trophy', acc.wins, 'Victoires')}${this.stat('swords', acc.matches, 'Parties classées')}${this.stat('medal', acc.matches ? Math.round(acc.wins / acc.matches * 100) + ' %' : '—', 'Taux de victoire')}</div>`;
+    }
+    P.innerHTML = this.head('STATISTIQUES', 'chart-column') + `
+      <div class="stitle">${icon('gamepad-2')} Au total</div>
+      <div class="stats s3">${this.stat('gamepad-2', fmtNum(s.runs + st.online), 'Parties')}${this.stat('hourglass', total, 'Temps survécu')}${this.stat('zombie', fmtNum(st.kills), 'Zombies éliminés')}
+        ${this.stat('boss', fmtNum(st.boss), 'Mastodontes')}${this.stat('coin', fmtNum(st.coins), 'Pièces gagnées')}${this.stat('scroll-text', fmtNum(st.missions), 'Missions')}</div>
+      <div class="stitle">${icon('trophy')} Records</div>
+      <div class="stats s3">${this.stat('clock', fmtTime(s.best), 'Survie')}${this.stat('zombie', fmtNum(s.bestKills), 'Zombies en une partie')}${this.stat('flame', s.bestCombo, 'Combo')}
+        ${this.stat('star', s.bestLvl, 'Niveau en partie')}${this.stat('flag', Math.max(0, s.bestWave - 1), 'Vagues (défense)')}${this.stat('shield', s.alvl, 'Niveau de compte')}</div>
+      ${maps.length ? `<div class="stitle">${icon('map')} Par carte</div><div class="list">${maps.map(m => `<div class="row"><span class="ri">${icon(m.icon)}</span><div class="rb"><div class="rt">${m.name}</div></div><div class="rw">${icon('trophy')} ${fmtTime(s.mapBest[m.id])}</div></div>`).join('')}</div>` : ''}
+      ${online}`;
+    this.wireClose('pStats');
+  }
+
+  /* ---------- Nouveautés ---------- */
+  renderNews() {
+    const s = this.save, P = this.panel('pNews'), unread = unreadNews(s.newsSeen);
+    const date = d => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    P.innerHTML = this.head('NOUVEAUTÉS', 'newspaper') + `<div class="news">${NEWS.map((n, i) => `
+      <article class="nitem${i < unread ? ' unread' : ''}"><div class="nh"><span class="ri">${icon(n.icon)}</span><div><b>${n.title}</b><small>${date(n.date)}</small></div>${i < unread ? '<span class="ntag">Nouveau</span>' : ''}</div>
+      <ul>${n.items.map(t => `<li>${t}</li>`).join('')}</ul></article>`).join('')}</div>`;
+    if (NEWS.length && s.newsSeen !== NEWS[0].id) { s.newsSeen = NEWS[0].id; persist(s); }
+    this.wireClose('pNews');
+  }
+
+  /* ---------- Passe de combat ---------- */
+  renderPass() {
+    const s = this.save, P = this.panel('pPass'), a = this.app;
+    rollSeason(s);
+    const ps = s.pass, tier = passTier(ps), cl = claimable(ps), T = this.passTab || 'tiers';
+    const days = Math.max(1, Math.ceil(seasonLeft() / 86400000));
+    const into = tier >= PASS_TIERS ? PASS_STEP : ps.pts % PASS_STEP;
+    let body;
+    if (T === 'tiers') {
+      body = `<div class="ptrack" id="pTrack">${Array.from({ length: PASS_TIERS }, (_, k) => {
+        const i = k + 1, r = tierReward(i), got = ps.claimed.includes(i), ready = i <= tier && !got;
+        return `<div class="ptier${got ? ' got' : ready ? ' ready' : i > tier ? ' lock' : ''}${i % 10 === 0 ? ' big' : ''}"><span class="pn">${i}</span>
+          <div class="prw">${r.coins ? `<span class="coin-c">${icon('coin')}</span><b>${r.coins}</b>` : ''}${r.gems ? `<span class="gem-c">${icon('gem')}</span><b>${r.gems}</b>` : ''}</div>
+          ${got ? `<span class="pst">${icon('check')}</span>` : ready ? `<button class="btn small primary" data-claim="${i}">Prendre</button>` : `<span class="pst">${icon('lock')}</span>`}</div>`;
+      }).join('')}</div>
+      <div class="btns">${cl.length > 1 ? `<button class="btn primary" id="pAll">${icon('gift')} Tout récupérer (${cl.length})</button>` : ''}</div>`;
+    } else {
+      body = `<p class="sub" style="margin:2px 0 10px">${icon('ticket')} +${PASS_MISSION} points par mission · ${icon('flame')} série ${s.streak || 1} jour${(s.streak || 1) > 1 ? 's' : ''}</p><div class="list">${this.missionsHTML(false)}</div>`;
+    }
+    P.innerHTML = this.head('PASSE DE COMBAT', 'ticket') + `
+      <div class="phead"><div class="ptier-now"><span>PALIER</span><b>${tier}</b></div>
+        <div class="pinfo"><b>${seasonName(ps.season)}</b><small>${icon('calendar')} Fin dans ${days} jour${days > 1 ? 's' : ''}</small>
+          <div class="xpbar big"><i style="width:${Math.round(into / PASS_STEP * 100)}%"></i><span>${tier >= PASS_TIERS ? 'Passe terminé !' : into + ' / ' + PASS_STEP}</span></div></div></div>
+      <div class="tabs"><button class="tab ${T === 'tiers' ? 'on' : ''}" data-t="tiers">${icon('gift')} Récompenses</button><button class="tab ${T === 'quests' ? 'on' : ''}" data-t="quests">${icon('scroll-text')} Missions</button></div>
+      ${body}`;
+    for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.passTab = t.dataset.t; a.audio.play('click'); this.renderPass(); };
+    const take = list => {
+      let c = 0, g = 0;
+      for (const i of list) { const r = claimTier(s, i); if (r) { c += r.coins; g += r.gems; } }
+      if (!c && !g) return;
+      persist(s); a.audio.play('chest');
+      this.toast([c ? '+' + c + ' pièces' : '', g ? '+' + g + ' gemmes' : ''].filter(Boolean).join(' · '), 'gift', 'gem');
+      this.renderPass(); this.refreshHome();
+    };
+    for (const b of P.querySelectorAll('[data-claim]')) b.onclick = () => take([+b.dataset.claim]);
+    const all = $('pAll'); if (all) all.onclick = () => take(claimable(s.pass));
+    const tr = $('pTrack');
+    if (tr) { const cur = tr.children[Math.max(0, Math.min(PASS_TIERS - 1, (cl[0] || tier + 1) - 1))]; if (cur) tr.scrollLeft = cur.offsetLeft - tr.clientWidth / 2 + cur.offsetWidth / 2; }
+    this.wireClose('pPass');
+  }
+
+  /* ---------- Amis et club (serveur en ligne + compte) ---------- */
+  socialState() { const N = this.app.net; return N.status === 'unavailable' ? 'off' : N.account ? 'ok' : 'anon'; }
+  /** Écran d'attente commun : serveur absent ou pas connecté. Renvoie true si le panneau est déjà rempli. */
+  socialGate(id, title, ic) {
+    const P = this.panel(id), st = this.socialState();
+    this._socialSt = st;
+    if (st === 'ok') return false;
+    P.innerHTML = this.head(title, ic) + (st === 'off'
+      ? `<div class="soon">${icon('hourglass')}<b>Bientôt disponible</b></div>`
+      : `<p class="sub">Connecte-toi à ton compte en ligne pour ajouter des amis et rejoindre un club.</p><div class="btns"><button class="btn primary" id="sLogin">${icon('log-in')} Se connecter</button></div>`);
+    const b = $('sLogin'); if (b) b.onclick = () => this.open('pAccount');
+    this.wireSocialClose(id);
+    return true;
+  }
+  refreshSocial() { if (this.socialState() !== this._socialSt) { if (this.app.overlay === 'pFriends') this.renderFriends(); else this.renderClub(); } }
+  wireSocialClose(id) { this.wireClose(id, () => { if (this.app.net.room) this.open('pLobby'); else this.back(); }); }
+  where(p) {
+    const t = { menu: 'En ligne', lobby: 'Dans un salon', game: 'En partie', off: 'Hors ligne' }[p.where] || 'Hors ligne';
+    return `<span class="pres ${p.where}"></span>${t}`;
+  }
+  /** Bouton à double clic pour les actions qui retirent quelque chose. */
+  confirmBtn(b, label, fn) {
+    b.onclick = () => {
+      if (b.dataset.arm && performance.now() < +b.dataset.arm) { fn(); return; }
+      b.dataset.arm = performance.now() + 3000; b.innerHTML = icon('triangle-alert') + ' ' + label; this.app.audio.play('deny');
+    };
+  }
+  playerActs(p) {
+    const N = this.app.net, out = [];
+    if (p.room && (!N.room || N.room.code !== p.room)) out.push(`<button class="btn small blue" data-joinf="${esc(p.room)}">${icon('log-in')} Rejoindre</button>`);
+    if (N.room && p.on && p.where !== 'game' && (!p.room || p.room !== N.room.code)) out.push(`<button class="btn small" data-inv="${esc(p.id)}">${icon('send')} Inviter</button>`);
+    return out.join('');
+  }
+  wirePlayerActs(P) {
+    const N = this.app.net;
+    for (const b of P.querySelectorAll('[data-joinf]')) b.onclick = () => N.acceptInvite(b.dataset.joinf);
+    for (const b of P.querySelectorAll('[data-inv]')) b.onclick = () => { b.disabled = true; N.invite(b.dataset.inv); };
+  }
+  personRow(p, acts, extra = '') {
+    const rk = rankOf(p.mmr);
+    return `<div class="row prow"><span class="ri">${flag(p.flag)}</span><div class="rb"><div class="rt">${extra}${esc(p.name)}</div><div class="rd">${this.where(p)} · <span style="color:${rk.color}">${rk.name}</span></div></div><div class="ract">${acts}</div></div>`;
+  }
+  async renderFriends() {
+    if (this.socialGate('pFriends', 'AMIS', 'users')) return;
+    const a = this.app, N = a.net, P = this.panel('pFriends');
+    if (!this._fKeep) P.innerHTML = this.head('AMIS', 'users') + `
+      <form class="addrow" id="fForm"><input id="fName" maxlength="16" placeholder="Pseudo du joueur" autocomplete="off" spellcheck="false"><button class="btn primary small" type="submit">${icon('user-plus')} Ajouter</button></form>
+      <p class="ferr" id="fErr"></p><div id="fList"><p class="muted">Chargement…</p></div>`;
+    this._fKeep = false;
+    this.wireSocialClose('pFriends');
+    $('fForm').onsubmit = async e => {
+      e.preventDefault();
+      const name = $('fName').value.trim(); if (!name) return;
+      const r = await N.friendAdd(name);
+      if (!r.ok) { $('fErr').textContent = r.error; a.audio.play('deny'); return; }
+      $('fErr').textContent = ''; $('fName').value = '';
+      this.toast(r.status === 'friends' ? `${r.name} et toi êtes amis !` : `Demande envoyée à ${r.name}`, 'user-plus', 'ok');
+      this._fKeep = true; this.renderFriends();
+    };
+    const r = await N.friends();
+    const L = $('fList');
+    if (!L || a.overlay !== 'pFriends') return;
+    if (!r.ok) { L.innerHTML = `<p class="ferr">${esc(r.error)}</p>`; return; }
+    const sec = (ic, t, list, row) => list.length ? `<div class="stitle">${icon(ic)} ${t} · ${list.length}</div><div class="list">${list.map(row).join('')}</div>` : '';
+    L.innerHTML = sec('mail', 'Demandes reçues', r.incoming, p => this.personRow(p, `<button class="btn small primary" data-acc="${esc(p.id)}">${icon('user-check')} Accepter</button><button class="btn small" data-del="${esc(p.id)}" aria-label="Refuser">${icon('x')}</button>`))
+      + (r.friends.length ? sec('users', 'Amis', r.friends, p => this.personRow(p, this.playerActs(p) + `<button class="btn small ghost" data-rm="${esc(p.id)}" aria-label="Retirer">${icon('user-x')}</button>`))
+        : `<p class="muted" style="margin-top:12px">Pas encore d'amis : ajoute-les avec leur pseudo de compte.</p>`)
+      + sec('send', 'Demandes envoyées', r.outgoing, p => this.personRow(p, `<button class="btn small" data-del="${esc(p.id)}">${icon('x')} Annuler</button>`));
+    const reload = () => { this._fKeep = true; this.renderFriends(); };
+    for (const b of L.querySelectorAll('[data-acc]')) b.onclick = async () => { b.disabled = true; const x = await N.friendAccept(b.dataset.acc); if (!x.ok) this.toast(x.error, 'triangle-alert', 'bad'); reload(); };
+    for (const b of L.querySelectorAll('[data-del]')) b.onclick = async () => { b.disabled = true; await N.friendRemove(b.dataset.del); reload(); };
+    for (const b of L.querySelectorAll('[data-rm]')) this.confirmBtn(b, 'Retirer ?', async () => { await N.friendRemove(b.dataset.rm); reload(); });
+    this.wirePlayerActs(L);
+  }
+  async renderClub() {
+    if (this.socialGate('pClub', 'CLUB', 'shield')) return;
+    const a = this.app, N = a.net, P = this.panel('pClub');
+    const r = await N.club();
+    if (a.overlay !== 'pClub') return;
+    if (!r.ok) { P.innerHTML = this.head('CLUB', 'shield') + `<p class="ferr">${esc(r.error)}</p>`; this.wireSocialClose('pClub'); return; }
+    const c = r.club;
+    if (c) {
+      const me = N.account.id, chief = c.owner === me;
+      P.innerHTML = this.head('CLUB', 'shield') + `
+        <div class="clubcard"><span class="cbadge">${icon('shield')}</span><div><b>${esc(c.name)}</b>${c.desc ? `<p>${esc(c.desc)}</p>` : ''}<small>${icon('users')} ${c.members.length} / ${c.max} membres · ${c.members.filter(m => m.on).length} en ligne</small></div></div>
+        <div class="list" id="cList">${c.members.map(m => this.personRow(m, (m.id === me ? '' : this.playerActs(m)) + (chief && m.id !== me ? `<button class="btn small ghost" data-kick="${esc(m.id)}" aria-label="Exclure">${icon('user-minus')}</button>` : ''),
+          m.role === 'owner' ? `<span class="crown" title="Chef du club">${icon('crown')}</span>` : '')).join('')}</div>
+        <div class="btns"><button class="btn danger small" id="cLeave">${icon('log-out')} Quitter le club</button></div>`;
+      for (const b of P.querySelectorAll('[data-kick]')) this.confirmBtn(b, 'Exclure ?', async () => { const x = await N.clubKick(b.dataset.kick); if (!x.ok) this.toast(x.error, 'triangle-alert', 'bad'); this.renderClub(); });
+      this.confirmBtn($('cLeave'), chief && c.members.length > 1 ? 'Sûr ? Le plus ancien membre deviendra chef' : 'Sûr ? Clique encore', async () => { const x = await N.clubLeave(); if (!x.ok) this.toast(x.error, 'triangle-alert', 'bad'); this.renderClub(); });
+      this.wirePlayerActs(P);
+    } else {
+      P.innerHTML = this.head('CLUB', 'shield') + `
+        <div class="stitle">${icon('search')} Rejoindre un club</div>
+        <form class="addrow" id="cSearch"><input id="cQ" maxlength="20" placeholder="Nom du club" autocomplete="off" spellcheck="false" value="${esc(this._clubQ || '')}"><button class="btn small" type="submit">${icon('search')} Chercher</button></form>
+        <div class="list" id="cRes"><p class="muted">Chargement…</p></div>
+        <div class="stitle">${icon('plus')} Créer un club</div>
+        <form class="cform" id="cNew"><input id="cName" maxlength="20" placeholder="Nom (3 à 20 caractères)" autocomplete="off" spellcheck="false"><input id="cDesc" maxlength="80" placeholder="Description (facultatif)" autocomplete="off"><button class="btn primary small" type="submit">${icon('shield')} Créer</button></form>
+        <p class="ferr" id="cErr"></p>`;
+      const search = async () => {
+        this._clubQ = $('cQ').value.trim();
+        const x = await N.clubs(this._clubQ), R = $('cRes');
+        if (!R || a.overlay !== 'pClub') return;
+        if (!x.ok) { R.innerHTML = `<p class="ferr">${esc(x.error)}</p>`; return; }
+        R.innerHTML = x.clubs.length ? x.clubs.map(k => `<div class="row prow"><span class="ri">${icon('shield')}</span><div class="rb"><div class="rt">${esc(k.name)}</div><div class="rd">${k.n} / ${k.max} membres${k.desc ? ' · ' + esc(k.desc) : ''}</div></div><div class="ract"><button class="btn small primary" data-cj="${esc(k.id)}" ${k.n >= k.max ? 'disabled' : ''}>${k.n >= k.max ? 'Complet' : icon('log-in') + ' Rejoindre'}</button></div></div>`).join('')
+          : `<p class="muted">${this._clubQ ? 'Aucun club trouvé.' : 'Aucun club pour l\'instant : crée le premier !'}</p>`;
+        for (const b of R.querySelectorAll('[data-cj]')) b.onclick = async () => { b.disabled = true; const y = await N.clubJoin(b.dataset.cj); if (!y.ok) { this.toast(y.error, 'triangle-alert', 'bad'); b.disabled = false; return; } this.toast('Bienvenue dans le club !', 'shield', 'ok'); this.renderClub(); };
+      };
+      $('cSearch').onsubmit = e => { e.preventDefault(); search(); };
+      $('cNew').onsubmit = async e => {
+        e.preventDefault();
+        const x = await N.clubCreate($('cName').value, $('cDesc').value);
+        if (!x.ok) { $('cErr').textContent = x.error; a.audio.play('deny'); return; }
+        this.toast('Club créé !', 'shield', 'ok'); a.audio.play('chest'); this.renderClub();
+      };
+      search();
+    }
+    this.wireSocialClose('pClub');
   }
 
   /* ---------- Missions ---------- */
@@ -358,15 +599,6 @@ export class Menus {
       const extra = m.lock ? `<div class="new">${icon('sparkles')} Nouvelle · dès la prochaine partie</div>` : live ? `<div class="pbar"><i style="width:${pct}%"></i></div>` : '';
       return `<div class="row"><span class="ri">${icon('target')}</span><div class="rb"><div class="rd" style="color:var(--txt);font-size:14px">${MISSION_T[m.k].txt(target)}</div>${extra}</div><div class="rw"><span style="color:#c98a00">+${mReward(m.tier)} ${icon('coin')}</span><span style="color:#8a4fff;font-size:13px">+1 ${icon('gem')}</span></div></div>`;
     }).join('');
-  }
-  renderMissions() {
-    const s = this.save, P = this.panel('pMissions');
-    let rew = '';
-    for (let l = s.alvl + 1; l <= s.alvl + 4; l++) { const r = levelReward(l); rew += `<div class="stat" ${l === s.alvl + 1 ? 'style="box-shadow:0 0 0 3px #ffb300"' : ''}><div class="v"><span class="shield sm">${l}</span></div><div class="l" style="display:flex;gap:6px;justify-content:center;margin-top:4px">+${r.gems} ${icon('gem')} +${r.coins} ${icon('coin')}</div></div>`; }
-    P.innerHTML = this.head('MISSIONS', 'scroll-text') + `<div class="list">${this.missionsHTML(false)}</div>
-      <div class="stitle">${icon('shield')} Prochains niveaux de compte</div><div class="stats">${rew}</div>
-      <p class="tip">${icon('flame')} Série : ${s.streak || 1} jour${(s.streak || 1) > 1 ? 's' : ''}</p>`;
-    this.wireClose('pMissions');
   }
 
   /* ---------- Boutique ---------- */
@@ -563,7 +795,7 @@ export class Menus {
       const pct1 = s.axp / axpFor(s.alvl);
       html = `<div class="ptitle"><h2>${w.base ? 'LE DRAPEAU EST TOMBÉ' : d.rec ? 'NOUVEAU RECORD !' : 'DÉVORÉ !'}</h2></div>${w.base ? `<p class="center" style="margin:-4px 0 8px;font-weight:800">${icon('flag')} Vagues repoussées : ${Math.max(0, w.base.wave - 1)} · meilleur : ${Math.max(0, (s.bestWave || 1) - 1)}</p>` : ''}
         <div class="stats">${this.stat('clock', fmtTime(w.t), 'Temps survécu')}${this.stat('zombie', fmtNum(p.kills), 'Zombies éliminés')}${this.stat('star', p.lvl, 'Niveau atteint')}${this.stat('boss', p.bossKills, 'Mastodontes')}${this.stat('flame', p.bestCombo, 'Combo max')}${this.stat('swords', fmtNum(p.dmgDone), 'Dégâts infligés')}</div>
-        <div class="earn"><span style="color:#c98a00">+${d.earned} ${icon('coin')}</span>${p.gemsRun ? `<span style="color:#8a4fff">+${p.gemsRun} ${icon('gem')}</span>` : ''}${w.map.mult > 1 ? `<small>${w.map.name} ×${String(w.map.mult).replace('.', ',')}</small>` : ''}<small>total : ${s.coins} pièces · ${s.gems} gemme${s.gems > 1 ? 's' : ''}</small></div>
+        <div class="earn"><span style="color:#c98a00">+${d.earned} ${icon('coin')}</span>${p.gemsRun ? `<span style="color:#8a4fff">+${p.gemsRun} ${icon('gem')}</span>` : ''}${d.pts ? `<span class="pgain">+${d.pts} ${icon('ticket')}</span>` : ''}${w.map.mult > 1 ? `<small>${w.map.name} ×${String(w.map.mult).replace('.', ',')}</small>` : ''}<small>total : ${s.coins} pièces · ${s.gems} gemme${s.gems > 1 ? 's' : ''}</small></div>
         <div class="acc"><div class="shield sm">${s.alvl}</div><div class="xpbar big"><i id="oXp" style="width:${Math.round((d.ups.length ? 0 : d.axpBefore) * 100)}%"></i><span>+${d.axp} XP de compte</span></div></div>
         ${d.ups.length ? `<div class="lvup">${icon('shield')} NIVEAU DE COMPTE ${s.alvl} ! +${d.ups.reduce((x, u) => x + u.gems, 0)} ${icon('gem')} +${d.ups.reduce((x, u) => x + u.coins, 0)} ${icon('coin')}</div>` : ''}
         <p class="tip">${tip}</p>
@@ -577,12 +809,12 @@ export class Menus {
       const title = R.mode === 'versus' ? (mine && mine.place === 1 ? 'VICTOIRE !' : mine ? ord(mine.place) + ' PLACE' : 'FIN DE PARTIE') : 'FIN DE PARTIE';
       html = `<div class="ptitle"><h2>${title}</h2></div>
         <div class="list">${R.players.slice().sort((x, y) => (x.place || 99) - (y.place || 99)).map(x => `<div class="row" ${x.id === a.me ? 'style="box-shadow:0 0 0 3px var(--yellow)"' : ''}><span class="ri" style="background:${x.color}">${R.mode === 'versus' ? `<b style="font-family:var(--fh);color:#fff">${x.place || '—'}</b>` : icon('user')}</span><div class="rb"><div class="rt">${flag(x.flag)} ${esc(x.name)}</div><div class="rd">${x.kills} zombies · niveau ${x.lvl} · ${fmtNum(x.dmg)} dégâts</div></div>${x.delta !== undefined ? `<div class="rw" style="color:${x.delta >= 0 ? '#2f7d1c' : '#b3202d'}">${x.delta >= 0 ? '+' : ''}${Math.round(x.delta)}<small style="font-size:11px;color:var(--mut)">${Math.round(x.mmr)} pts</small></div>` : ''}</div>`).join('')}</div>
-        <div class="earn"><span style="color:#c98a00">+${d.coins || 0} ${icon('coin')}</span><small>Temps : ${fmtTime(R.time)}</small></div>
+        <div class="earn"><span style="color:#c98a00">+${d.coins || 0} ${icon('coin')}</span>${d.pts ? `<span class="pgain">+${d.pts} ${icon('ticket')}</span>` : ''}<small>Temps : ${fmtTime(R.time)}</small></div>
         <div class="btns"><button class="btn primary big" id="oAgain">${icon('refresh-cw')} ${R.ranked ? 'Nouvelle partie classée' : 'Rejouer'}</button><button class="btn" id="oMenu">${icon('house')} Menu</button></div>`;
     }
     P.innerHTML = html;
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-    on('oAgain', () => { if (d.local) { a.endSession(); a.startLocal(); } else { a.endSession(); this.open('pMulti'); if (d.results.ranked) a.net.queueJoin('versus'); else if (d.results.mode === 'coop' && d.results.quick) a.net.queueJoin('coop'); } });
+    on('oAgain', () => { if (d.local) { const base = !!d.world.base; a.endSession(); if (base) a.startBase(); else a.startLocal(); } else { a.endSession(); this.open('pMulti'); if (d.results.ranked) a.net.queueJoin('versus'); else if (d.results.mode === 'coop' && d.results.quick) a.net.queueJoin('coop'); } });
     on('oShop', () => { this._shopFromOver = true; this.renderShop(); a.setState('over', 'pShop'); });
     on('oMenu', () => { a.endSession(); this.refreshHome(); a.setState('menu', 'home'); });
     this.overLock = performance.now() + 700;
@@ -609,7 +841,7 @@ export class Menus {
       if (n !== undefined && this.stripOpen) { a.net.choose(n); return true; }
     }
     if (st === 'menu' && a.overlay === 'home' && !e.repeat) {
-      if (e.code === 'Enter') { e.preventDefault(); a.startLocal(); return true; }
+      if (e.code === 'Enter') { e.preventDefault(); this.play(); return true; }
     }
     if (st === 'over' && a.overlay === 'pOver' && e.code === 'Enter' && performance.now() > this.overLock) { $('oAgain') && $('oAgain').click(); return true; }
     return false;
@@ -637,8 +869,8 @@ export class Menus {
       return;
     }
     if (st === 'menu' && a.overlay === 'home') {
-      if (b === 0 || b === 9) a.startLocal();
-      else if (b === 2) this.open('pMulti');
+      if (b === 0 || b === 9) this.play();
+      else if (b === 2) this.open('pMode');
       else if (b === 3) this.open('pSettings');
       return;
     }

@@ -14,7 +14,7 @@ export class NetClient {
     this.status = 'off'; this.ws = null; this.account = null; this.online = 0;
     this.token = store.get(TOKEN_KEY); this.room = null; this.rooms = []; this.queue = null; this.myId = null;
     this.waiters = []; this.retry = 0; this.rtt = 0; this.pingT = 0; this.inT = 0; this.session = null;
-    this.wantReconnect = false;
+    this.wantReconnect = false; this.fails = 0; this.social = null;
     if (STATIC_ONLY) this.status = 'unavailable';
     else if (this.token) this.fetchMe();
   }
@@ -29,7 +29,7 @@ export class NetClient {
   }
   async fetchMe() {
     const r = await this.api('/api/me');
-    if (r.ok) { this.account = r.user; this.refreshUi(); }
+    if (r.ok) { this.account = r.user; this.refreshUi(); this.connect(); this.friends(); }
     else if (r.status === 401) { this.token = null; store.set(TOKEN_KEY, null); }
   }
   async register(name, pass) { return this.authDone(await this.api('/api/register', 'POST', { name, pass })); }
@@ -39,9 +39,26 @@ export class NetClient {
     this.token = r.token; store.set(TOKEN_KEY, r.token);
     this.account = r.user;
     this.reconnect();
+    this.friends();
     return r;
   }
-  async logout() { await this.api('/api/logout', 'POST'); this.token = null; store.set(TOKEN_KEY, null); this.account = null; this.reconnect(); }
+  async logout() { await this.api('/api/logout', 'POST'); this.token = null; store.set(TOKEN_KEY, null); this.account = null; this.social = null; this.reconnect(); }
+  /* ---------- Amis et clubs (compte en ligne) ---------- */
+  async friends() {
+    const r = await this.api('/api/friends');
+    if (r.ok) { this.social = { incoming: r.incoming.length }; if (this.app.overlay === 'home' && this.app.menus) this.app.menus.refreshHome(); }
+    return r;
+  }
+  friendAdd(name) { return this.api('/api/friends/add', 'POST', { name }); }
+  friendAccept(id) { return this.api('/api/friends/accept', 'POST', { id }); }
+  friendRemove(id) { return this.api('/api/friends/remove', 'POST', { id }); }
+  club() { return this.api('/api/club'); }
+  clubs(q) { return this.api('/api/clubs?q=' + encodeURIComponent(q || '')); }
+  clubCreate(name, desc) { return this.api('/api/club/create', 'POST', { name, desc }); }
+  clubJoin(id) { return this.api('/api/club/join', 'POST', { id }); }
+  clubLeave() { return this.api('/api/club/leave', 'POST'); }
+  clubKick(id) { return this.api('/api/club/kick', 'POST', { id }); }
+  invite(uid) { this.whenOnline(() => this.send({ t: 'invite', to: uid })); }
   async history() { const r = await this.api('/api/history'); return r.ok ? r.matches : []; }
   reconnect() { if (this.ws) { this.wantReconnect = true; this.ws.close(); } else this.connect(true); }
 
@@ -69,7 +86,7 @@ export class NetClient {
         this.retry++;
         this.app.menus.toast('Connexion perdue… tentative de reconnexion', 'wifi-off', 'bad');
         setTimeout(() => this.connect(true), Math.min(5000, 500 * this.retry));
-      } else if (wasOnline) this.retryAt = performance.now() + 3000;
+      } else this.retryAt = performance.now() + (wasOnline ? 3000 : Math.min(30000, 2000 * ++this.fails));
       this.refreshUi();
     };
   }
@@ -81,6 +98,7 @@ export class NetClient {
     if (ov === 'pMulti') a.menus.renderMulti();
     else if (ov === 'pLobby') a.menus.renderLobby();
     else if (ov === 'pAccount') a.menus.renderAccount();
+    else if (ov === 'pFriends' || ov === 'pClub') a.menus.refreshSocial();
     if (ov === 'home') a.menus.refreshHome();
   }
   onMessage(data) {
@@ -89,7 +107,7 @@ export class NetClient {
     const a = this.app, M = a.menus;
     switch (m.t) {
       case 'welcome':
-        this.status = 'online'; this.retry = 0; this.online = m.online;
+        this.status = 'online'; this.retry = 0; this.fails = 0; this.online = m.online;
         if (m.account) this.account = m.account;
         this.refreshUi();
         for (const f of this.waiters.splice(0)) f();
@@ -119,11 +137,29 @@ export class NetClient {
       case 'roster': if (this.session) this.session.onRoster(m.roster); break;
       case 'end': if (this.session) { this.session.ended = true; store.set(RESUME_KEY, null); a.onOnlineEnd(m.results, m.coins); } break;
       case 'pong': this.rtt = performance.now() - m.c; break;
+      case 'social':
+        this.friends();
+        if (a.overlay === 'pFriends' && m.what === 'friends') M.renderFriends();
+        else if (a.overlay === 'pClub' && m.what === 'club') M.renderClub();
+        break;
+      case 'invited': {
+        const mode = m.mode === 'versus' ? 'affrontement' : 'coop';
+        M.toast(`${m.from} t'invite en ${mode}`, 'mail', 'info', { label: 'Rejoindre', fn: () => this.acceptInvite(String(m.code || '').slice(0, 6)) });
+        a.audio.play('mission');
+        break;
+      }
+      case 'invsent': M.toast('Invitation envoyée', 'send', 'ok'); break;
     }
+  }
+  acceptInvite(code) {
+    const a = this.app;
+    if (a.session && !a.session.ended) { a.menus.toast('Termine ta partie avant de rejoindre.', 'info', 'info'); return; }
+    this.whenOnline(() => this.joinRoom(code));
   }
   update(dt) {
     if (STATIC_ONLY) return;
-    if (this.status !== 'online') { if (this.app.overlay === 'pMulti' && this.status === 'off' && !this.retryAt) this.connect(); return; }
+    // Connexion gardée ouverte avec un compte (présence pour les amis, invitations) ou sur l'écran multijoueur
+    if (this.status !== 'online') { if ((this.app.overlay === 'pMulti' || this.account) && this.status === 'off') this.connect(); return; }
     this.pingT -= dt;
     if (this.pingT <= 0) { this.pingT = 3; this.send({ t: 'ping', c: performance.now() }); }
     if (this.queue) { const el = document.getElementById('qTime'); if (el) { const s = Math.floor((Date.now() - this.queue.since) / 1000); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } }

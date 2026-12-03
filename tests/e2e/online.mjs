@@ -22,10 +22,12 @@ async function player(name) {
   await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', null, { timeout: 60000 });
   return pg;
 }
+// Jouer en mode « En ligne » : sélecteur de mode puis bouton Jouer
+const openMulti = async pg => { await pg.click('#bMode'); await pg.click('[data-mode="multi"]'); await pg.click('#bPlay'); };
 const r = {};
 const A = await player('Alice'), B = await player('Bob');
 // Alice crée un salon coop
-await A.click('#bMulti');
+await openMulti(A);
 await A.waitForFunction(() => window.__app.net.status === 'online', null, { timeout: 15000 });
 await A.click('#cCoop');
 await A.waitForFunction(() => window.__app.net.room, null, { timeout: 8000 });
@@ -33,7 +35,7 @@ const code = await A.evaluate(() => window.__app.net.room.code);
 r.code = code;
 await A.screenshot({ path: OUT + 'online-lobby.png' });
 // Bob rejoint avec le code
-await B.click('#bMulti');
+await openMulti(B);
 await B.waitForFunction(() => window.__app.net.status === 'online', null, { timeout: 15000 });
 await B.fill('#joinCode', code);
 await B.click('#bJoin');

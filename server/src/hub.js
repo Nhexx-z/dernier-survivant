@@ -65,6 +65,7 @@ export class Hub {
         case 'ab': if (c.room && c.slot && ABILITIES.has(m.a)) c.room.ability(c.slot, m.a); return;
         case 'ch': if (c.room && c.slot) c.room.choose(c.slot, m.i | 0); return;
         case 'rr': if (c.room && c.slot) c.room.reroll(c.slot); return;
+        case 'invite': return await this.invite(c, m);
       }
     } catch (e) { this.log.error('[hub]', e); }
   }
@@ -92,6 +93,33 @@ export class Hub {
     if (typeof m.flag === 'string' && FLAG_RE.test(m.flag)) c.flag = m.flag;
     if (typeof m.ship === 'string' && SHIPS.some(s => s.id === m.ship)) c.ship = m.ship;
     if (c.slot && c.room && c.room.state === 'lobby') { c.slot.name = c.name; c.slot.flag = c.flag; c.slot.ship = c.ship; c.room.lobbyUpdate(); }
+  }
+  /* ---------- Amis et clubs : présence, notifications, invitations ---------- */
+  joinable(r) { return !!r && !r.closed && !r.ranked && r.slots.length < r.max && (r.state === 'lobby' || (r.mode === 'coop' && r.state === 'playing')); }
+  /** Présence des comptes connectés : uid -> { where: menu | lobby | game, room: code si on peut le rejoindre }. */
+  presence() {
+    const out = new Map(), rank = { menu: 0, lobby: 1, game: 2 };
+    for (const c of this.conns) {
+      if (!c.hello || !c.user) continue;
+      const r = c.room, where = !r ? 'menu' : r.state === 'playing' || r.state === 'ended' ? 'game' : 'lobby';
+      const cur = out.get(c.user.id);
+      if (!cur || rank[where] > rank[cur.where]) out.set(c.user.id, { where, room: this.joinable(r) ? r.code : null });
+    }
+    return out;
+  }
+  notifyUser(uid, msg) { for (const c of this.conns) if (c.hello && c.user && c.user.id === uid) this.send(c, msg); }
+  async invite(c, m) {
+    if (!c.user || !this.social) return this.err(c, 'Connecte-toi à ton compte pour inviter.');
+    const r = c.room, to = String(m.to || '');
+    if (!this.joinable(r)) return this.err(c, 'Crée ou rejoins d\'abord un salon pour inviter.');
+    c.invites = c.invites || new Map();
+    const now = Date.now();
+    if (now - (c.invites.get(to) || 0) < 5000) return;
+    if (!(await this.social.canInvite(c.user.id, to))) return this.err(c, 'Tu ne peux inviter que tes amis et les membres de ton club.');
+    if (!this.presence().has(to)) return this.err(c, 'Ce joueur n\'est pas connecté.');
+    c.invites.set(to, now);
+    this.notifyUser(to, { t: 'invited', from: c.user.name, code: r.code, mode: r.mode });
+    this.send(c, { t: 'invsent', to });
   }
   onClose(c) {
     this.conns.delete(c);

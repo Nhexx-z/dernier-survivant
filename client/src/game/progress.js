@@ -1,4 +1,5 @@
 // Progression solo : missions, bonus quotidien.
+import { addPassPoints, PASS_MISSION } from './pass.js';
 export const fmtTime = s => { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' M' : n >= 1e4 ? Math.round(n / 1e3) + ' k' : String(Math.round(n));
 
@@ -49,7 +50,8 @@ export function checkMissions(save, w, p) {
       const rw = mReward(m.tier);
       save.coins += rw; save.gems += 1;
       save.mTier[m.k] = m.tier + 1;
-      done.push({ text: MISSION_T[m.k].txt(target), coins: rw });
+      save.stats.missions++;
+      done.push({ text: MISSION_T[m.k].txt(target), coins: rw, tiers: addPassPoints(save, PASS_MISSION) });
       const nm = newMission(save, save.missions.map(x => x.k));
       nm.lock = true; // compte à partir de la prochaine partie
       save.missions[i] = nm;

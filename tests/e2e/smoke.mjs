@@ -21,7 +21,7 @@ await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', nu
 await pg.waitForTimeout(1500);
 await pg.screenshot({ path: OUT + 'menu.png' });
 const r = {};
-for (const id of ['bSettings', 'bMulti', 'bCredits', 'bMissions', 'bMaps', 'bShop', 'hProfile']) {
+for (const id of ['bSettings', 'bMode', 'bPass', 'bStats', 'bNews', 'bFriends', 'bClub', 'bMaps', 'bShop', 'hProfile']) {
   await pg.click('#' + id); await pg.waitForTimeout(400);
   await pg.screenshot({ path: OUT + 'panel-' + id + '.png' });
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(250);
