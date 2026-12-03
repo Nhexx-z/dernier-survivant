@@ -82,6 +82,8 @@ a.btn { text-decoration: none; }
 .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; }
 .btn.big { font-size: 24px; padding: 13px 30px; border-radius: 16px; }
 .btn.small { font-size: 15px; padding: 7px 12px; border-radius: 12px; box-shadow: 0 4px 0 var(--ol); }
+.btn.ghost, .btn.ghost:hover:not(:disabled), .btn.ghost:active:not(:disabled) { box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { background: rgba(127,127,127,.14); }
 .btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
 
 /* ---------- Accueil ---------- */
@@ -227,6 +229,7 @@ a.btn { text-decoration: none; }
 .addrow input, .cform input { flex: 1; min-width: 0; font: 700 15px var(--fb); padding: 9px 12px; border: var(--bw) solid var(--ol); border-radius: 12px; background: #fff; color: var(--txt); }
 .cform { display: flex; flex-direction: column; gap: 8px; } .cform .btn { align-self: flex-start; }
 .ferr { color: #b3202d; font-weight: 700; min-height: 1.2em; margin: 6px 0 0; font-size: 14px; }
+.ferr:empty { min-height: 0; margin: 0; }
 .prow .ri .flag { width: 26px; height: 17px; }
 .ract { display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .pres { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #b8bccb; border: 1.5px solid var(--ol); margin-right: 5px; vertical-align: 0; }
