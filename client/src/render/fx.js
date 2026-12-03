@@ -196,7 +196,7 @@ export class Fx {
         this.chunk(e.x, e.y, '#5f8f2e', (e.boss ? 16 : Math.round(3 + e.r / 7)), 160 + e.r * 4, Math.max(2.5, e.r * 0.22));
         this.burst(e.x, e.y, e.burn ? '#ff8a2a' : '#d6ff7a', e.boss ? 30 : 6 * big, 220);
         this.decal('goo', e.x, e.y, e.r / 14, e.boss ? 20 : 9);
-        if (this.corpses.length < 70) this.corpses.push({ type: e.type, x: e.x, y: e.y, r: e.r, ang: e.ang, t: 0.001, id: (e.x * 7 + e.y) | 0, elite: e.elite, boss: e.boss, walk: 0, flash: 0, burn: e.burn ? 1 : 0 });
+        if (this.corpses.length < 70) this.corpses.push({ type: e.type, x: e.x, y: e.y, r: e.r, ang: e.ang, t: 0.001, id: e.id != null ? e.id : (e.x * 7 + e.y) | 0, elite: e.elite, boss: e.boss, walk: 0, flash: 0, burn: e.burn ? 1 : 0 });
         if (e.boss) { this.boom(e.x, e.y, 200); this.addShake(16); this.flash = 0.35; this.slow = 0.5; this.zoom = 0.06; }
         else if (e.elite) this.slow = Math.max(this.slow, 0.06);
         break;

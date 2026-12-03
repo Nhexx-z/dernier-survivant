@@ -220,7 +220,7 @@ export class World {
   killEnemy(e, src) {
     e.dead = true;
     const killer = src || this.player(e.lastHit);
-    this.emit({ e: 'kill', x: e.x, y: e.y, type: e.type, r: e.r, elite: e.elite, boss: e.boss, burn: e.burn > 0, ang: e.ang, pid: killer ? killer.id : -1 });
+    this.emit({ e: 'kill', id: e.id, x: e.x, y: e.y, type: e.type, r: e.r, elite: e.elite, boss: e.boss, burn: e.burn > 0, ang: e.ang, pid: killer ? killer.id : -1 });
     if (killer) {
       const p = killer;
       p.kills++;

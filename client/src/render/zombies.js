@@ -205,12 +205,15 @@ export class Zombies {
         this.blob.setMatrixAt(nb++, M);
       }
       // animation
-      const I = V.info, mv = I[T.move];
+      const I = V.info, mv = I[T.move], cyc = CYCLE_M[T.move] * (VSCALE[vn] || 1) * s * 28.5;
       let rowA, rowB = 0, mix = 0, sink = 0;
       if (death > 0) {
         const D = I.death, tt = death / 0.75;
         rowA = D.start + Math.min(D.frames, tt * FPS);
         sink = Math.max(0, death - 1.05) * 1.1;
+        // début de la chute fondu depuis la dernière pose de marche (pas de saut de pose)
+        const w = this.walkD.get(id);
+        if (w && death < 0.12) { rowB = mv.start + (((w.d / cyc + h) % 1 + 1) % 1) * mv.frames; mix = 1 - death / 0.12; }
       } else {
         // distance parcourue vers l'avant, mesurée sur les positions affichées (jeu local comme en ligne)
         let w = this.walkD.get(id);
@@ -218,7 +221,6 @@ export class Zombies {
         const dx = e.x - w.x, dy = e.y - w.y;
         if (dx * dx + dy * dy < 1600) w.d += dx * Math.cos(e.ang) + dy * Math.sin(e.ang);
         w.x = e.x; w.y = e.y; w.f = this.frame;
-        const cyc = CYCLE_M[T.move] * (VSCALE[vn] || 1) * s * 28.5;
         const ph = ((w.d / cyc + h) % 1 + 1) % 1;
         rowA = mv.start + ph * mv.frames;
         // attaque quand un joueur est tout près

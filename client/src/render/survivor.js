@@ -120,7 +120,7 @@ export class Survivor {
     this.rig = null;
     this.look = null; this.kit = null; this.base = 1;
     this.held = 'pistol';
-    this.st = { run: 0, lx: 0, lz: 0, yawOff: 0, dodge: 0, dodgeA: 0, dashed: false, back: false, spd: 0, ph: 0, lean: 0 };
+    this.st = { run: 0, lx: 0, lz: 0, yawOff: 0, dodge: 0, dodgeA: 0, dashed: false, back: false, spd: 0, ph: 0, lean: 0, dn: 0 };
     // Armes (gabarits partagés, clonés par instance)
     this.wep = {};
     weapons().then(g => {
@@ -234,7 +234,9 @@ export class Survivor {
     const R = this.rig;
     this.placeWeapons(p, false);
     if (!R) return;
-    const dn = p.down ? 1 : 0, d = dk * (1 - dn);
+    // à terre / relevé : fondu (la chute et le relevé ne sautent pas d'une pose à l'autre)
+    S.dn += ((p.down ? 1 : 0) - S.dn) * (1 - Math.exp(-dt * 7));
+    const dn = S.dn < 0.002 ? 0 : S.dn > 0.998 ? 1 : S.dn, d = dk * (1 - dn);
     const up = this.long ? 'rifleUp' : 'pistolUp';
     // marche → course selon la vitesse (m/s dans le repère du modèle), phase commune avancée par la distance
     const ms = S.spd / (SCALE * this.base), kRun = sstep(1.1, 2.0, ms), loco = S.run * (1 - d) * (1 - dn);

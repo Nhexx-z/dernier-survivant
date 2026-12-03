@@ -180,7 +180,7 @@ SPECS = {
                  top=('hoodie', '#2f5f8f'), pants=('denim', '#2c3a58'), boots='#6e4628', backpack=True),
     'orbis': dict(id='orbis', name='Hugo', p={'scale': 0.98, 'headk': 1.3}, skin='#e6b898', hair='#9a4a22', hair2='#c86a32', hairstyle='under', iris='#6a8aa8', stubble=0.0,
                   hat='santa', top=('parka', '#3f7a4c'), pants=('cargo', '#7c7052'), boots='#3a2c22', scarf='#efe6d2', gloves='#5a5a5a'),
-    'volt': dict(id='volt', name='Marquis', p={'scale': 1.02, 'shoulders': 1.04, 'nose': 1.06, 'lips': 1.2, 'headk': 1.3}, skin='#6e4630', hair='#120e0c', hair2='#2a201a', hairstyle='curly', iris='#3a2a1a', stubble=0.3,
+    'volt': dict(id='volt', name='Marquis', p={'scale': 1.02, 'shoulders': 1.04, 'nose': 1.06, 'lips': 1.2, 'headk': 1.3}, skin='#6e4630', hair='#120e0c', hair2='#2a201a', hairstyle='curly', iris='#3a2a1a', stubble=0.0,
                  goggles=True, lens='#e09a2a', top=('work', '#e0aa2c'), pants=('work', '#34424c'), boots='#4a3220', gloves='#2a2a2a', toolbelt=True),
     'titan': dict(id='titan', name='Gaston', p={'scale': 1.06, 'shoulders': 1.1, 'belly': 1.22, 'chestw': 1.06, 'arms': 1.14, 'legs': 1.1, 'jaw': 1.1, 'neckw': 1.14, 'muscle': 1.1, 'headk': 1.24},
                   skin='#d09878', hair='#4a2e1a', hair2='#7a5030', hairstyle='buzz', beard=True, iris='#5a4a3a', stubble=0.0,
@@ -282,11 +282,11 @@ def build(spec):
         W, E = J['hand.' + sd], J['forearm.' + sd]
         d = (W - E).normalized()
         cuts.append((tuple(W - d * 0.018 * s), tuple(d)))
-    top = D.shell(body, 'top', {'torso', 'arm.L', 'arm.R', 'leg.L', 'leg.R'}, cuts, T['off'], topm, J, regions, folds=0.0016, seed=2.1, drape=10,
+    top = D.shell(body, 'top', {'torso', 'arm.L', 'arm.R', 'leg.L', 'leg.R'}, cuts, T['off'], topm, J, regions, folds=0.0016, seed=2.1, drape=24 if kind in ('parka', 'fire', 'hoodie') else 10,
                   neck=((0.0, 0.006 * s), T.get('neckr', 0.072) * s, 1.4 * s),
                   extra_off=(lambda q: 0.004 * smooth(1.2 * s, 1.0 * s, q.z) * smooth(0.95 * s, 1.0 * s, q.z) if T['hem'] < 0.9 else 0.0))
     # le bas du haut passe par-dessus le pantalon (sinon les deux tissus se croisent à la taille)
-    D.push_out(top, D.bvh_of([pants]), 0.004 * s, only=lambda q: q.z < waist + 0.015 * s)
+    D.push_out(top, D.bvh_of([pants]), 0.004 * s, only=lambda q: q.z < waist + 0.045 * s)
     pieces.append(top)
     if T['hem'] < 0.9:
         # pan du manteau qui tombe droit sous les hanches (ne suit pas l'entrejambe)
@@ -314,22 +314,22 @@ def build(spec):
     bmT = bmesh.new(); bmT.from_mesh(top.data)
     collar_pts = None
     for lp in D.boundary_loops(bmT):
-        pts = smooth_loop([x.co.copy() for x in lp], 6)
+        pts = smooth_loop([x.co.copy() for x in lp], 10)
         cz = sum(q.z for q in pts) / len(pts)
         if cz > 1.35 * s:
             collar_pts = pts
         if cz > 1.35 * s:
             m = M.fur('collar', '#cbbd9e') if T.get('fur') else topm
-            pieces.append(D.ring_tube('collar', pts[::2], T['collar'] * s, m, seg=10, fluffy=0.25 if T.get('fur') else 0.0))
+            pieces.append(D.ring_tube('collar', D.resample(pts, 0.012 * s), T['collar'] * s, m, seg=10, fluffy=0.25 if T.get('fur') else 0.0))
         elif abs(sum(q.x for q in pts) / len(pts)) > 0.3 * s:
-            pieces.append(D.ring_tube('cuff', pts[::2], T['cuff'] * s, topm, seg=8))
+            pieces.append(D.ring_tube('cuff', D.resample(pts, 0.01 * s), T['cuff'] * s, topm, seg=8))
         elif T.get('band') and cz < 1.0 * s:
-            pieces.append(D.ring_tube('hemband', pts[::2], T['band'] * s, topm, seg=8))
+            pieces.append(D.ring_tube('hemband', D.resample(pts, 0.012 * s), T['band'] * s, topm, seg=8))
     bmT.free()
     if T.get('stripes'):
         stripe = M.plastic('stripe', '#d8c43a', 0.3)
         for z in (0.98, 1.1):
-            ring = D.ray_ring(bvh_top, Vector((0, 0, 0)), lambda th, z=z: z * s, n=64, out=0.002 * s, start=0.5)
+            ring = D.ray_ring(bvh_top, Vector((0, 0, 0)), lambda th, z=z: z * s, n=64, out=0.002 * s, start=0.5, max_r=0.24 * s)
             pieces.append(D.band('stripe', ring, 0.045 * s, 0.003 * s, stripe, closed=True))
     if kind != 'plaid':
         zip_pts = D.ray_path(bvh_top, [(0, -0.4, z * s) for z in np.linspace(T['hem'] + 0.03, 1.43, 16)], (0, 1, 0), out=0.0025 * s)
@@ -388,7 +388,12 @@ def build(spec):
                 pieces.append(pc_)
     # gilet tactique
     if spec.get('vest'):
-        vest = D.shell(body, 'vest', {'torso'}, [((0, 0, 1.03 * s), (0, 0, -1)), ((0, 0, 1.43 * s), (0, 0.3, 1))], T['off'] + 0.02, M.fabric('vest', '#3d4228', '#262a18', weave=500), J, regions, folds=0.0015, seed=7.7, rim=0.006)
+        # emmanchures : le gilet s'arrête avant l'épaule (sinon des rabats dépassent au-dessus des bras)
+        vcuts = [((0, 0, 1.03 * s), (0, 0, -1)), ((0, 0, 1.43 * s), (0, 0.3, 1))]
+        for sd, sg in (('L', 1), ('R', -1)):
+            U = J['upperarm.' + sd]
+            vcuts.append(((U.x * 0.7, 0, U.z), (sg, 0, 0.45)))
+        vest = D.shell(body, 'vest', {'torso'}, vcuts, T['off'] + 0.02, M.fabric('vest', '#3d4228', '#262a18', weave=500), J, regions, folds=0.0015, seed=7.7, rim=0.006, drape=8)
         pieces.append(vest)
         bv = D.bvh_of([vest])
         for x in (-0.085, -0.03, 0.03, 0.085):
@@ -433,9 +438,6 @@ def build(spec):
         sc_ = D.ring_tube('scarf', ring, 0.02 * s, sm, seg=12, fluffy=0.12)
         D.push_out(sc_, D.bvh_of(top_parts), 0.004 * s)
         pieces.append(sc_)
-        tail = D.ray_path(D.bvh_of([top]), [(0.05 * s, -0.4, z * s) for z in (1.44, 1.38, 1.3, 1.24)], (0, 1, 0), out=0.02 * s)
-        if len(tail) > 2:
-            pieces.append(D.band('scarftail', tail, 0.06 * s, 0.012 * s, sm))
     # ---- cheveux, barbe, sourcils, couvre-chef
     hair_m = M.hair_toon('hair_' + spec['id'], spec['hair'], spec.get('hair2', '#6a5038'))
     headwear = []
@@ -494,6 +496,10 @@ def build(spec):
     for o in pieces:
         if o.name.split('.')[0] in ('top', 'hemband', 'zip', 'stripe', 'coat', 'vest'):
             D.relax_legs(o)
+    # le haut du pantalon, caché sous le haut, bouge comme lui (sinon la cuisse levée le fait ressortir) ;
+    # transition progressive juste sous l'ourlet, vers le mouvement de la jambe
+    hem_z = max(T['hem'], 0.9) * s
+    D.relax_legs(pants, keep_of=lambda q: 0.4 + 0.6 * smooth(hem_z + 0.02 * s, hem_z - 0.05 * s, q.z))
     # ---- on retire la peau cachée sous les vêtements (garde le cou, les poignets et ce qui dépasse)
     bvh_cloth = D.bvh_of([pants, top, boots])
     keep = []
@@ -526,6 +532,9 @@ def build(spec):
                 R.bake_clip(arm, name, frames, fn(J, s))
             R.reset_pose(arm)
             pose_previews(arm, spec, s)
+            if os.environ.get('CHECK'):
+                import clipcheck
+                clipcheck.check(obj, arm, [c for c in A.SURVIVOR_CLIPS if c[0] in ('run', 'walk', 'idle', 'dodge', 'aim_rifle')], J, s)
             bpy.context.scene.frame_set(1)
             B.export_glb(PREVIEW + 'survivor_' + spec['id'] + '.glb', [arm, obj], anim=True)
             return

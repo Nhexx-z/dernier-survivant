@@ -8,7 +8,7 @@ import math
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Vector, Matrix, noise
+from mathutils import Vector, Matrix, Quaternion, noise
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 import blib as B
@@ -176,9 +176,9 @@ def shell(src, name, keep_region, cuts, offset, mat, J, regions, folds=0.002, fo
     return ob
 
 
-def relax_legs(o, keep=0.4, to='hips'):
+def relax_legs(o, keep=0.4, to='hips', keep_of=None):
     """Un haut ne colle pas à la cuisse : l'essentiel de l'influence des cuisses passe au bassin (sinon le bas du
-    vêtement s'enroule autour de la jambe levée)."""
+    vêtement s'enroule autour de la jambe levée). keep_of(co) : part gardée propre à chaque sommet."""
     gi = {g.name: g.index for g in o.vertex_groups}
     th = {gi[n] for n in ('thigh.L', 'thigh.R') if n in gi}
     if not th:
@@ -186,10 +186,13 @@ def relax_legs(o, keep=0.4, to='hips'):
     hv = o.vertex_groups.get(to) or o.vertex_groups.new(name=to)
     for v in o.data.vertices:
         moved, cur = 0.0, 0.0
+        k = keep_of(v.co) if keep_of else keep
+        if k >= 0.999:
+            continue
         for g in v.groups:
             if g.group in th:
-                moved += g.weight * (1 - keep)
-                g.weight *= keep
+                moved += g.weight * (1 - k)
+                g.weight *= k
             elif g.group == hv.index:
                 cur = g.weight
         if moved > 0:
@@ -212,8 +215,9 @@ def push_out(obj, bvh, margin, only=None):
     me.update()
 
 
-def ray_ring(bvh, center, z_of_theta, radial=None, n=48, out=0.004, start=0.4, tilt=None):
-    """Anneau de points posés sur une surface : rayons tirés de l'extérieur vers l'axe vertical."""
+def ray_ring(bvh, center, z_of_theta, radial=None, n=48, out=0.004, start=0.4, tilt=None, max_r=None):
+    """Anneau de points posés sur une surface : rayons tirés de l'extérieur vers l'axe vertical.
+    max_r : on traverse ce qui est plus loin de l'axe (les bras le long du corps) pour toucher le torse."""
     pts = []
     for i in range(n):
         th = i / n * 2 * math.pi
@@ -221,6 +225,9 @@ def ray_ring(bvh, center, z_of_theta, radial=None, n=48, out=0.004, start=0.4, t
         z = z_of_theta(th)
         origin = Vector((center[0], center[1], z)) + d * start
         hit = bvh.ray_cast(origin, -d, start * 1.5)
+        while max_r and hit[0] is not None and math.hypot(hit[0].x - center[0], hit[0].y - center[1]) > max_r:
+            o2 = hit[0] - d * 1e-4
+            hit = bvh.ray_cast(o2, -d, (o2 - Vector((center[0], center[1], z))).length + 1e-3)
         if hit[0] is None:
             continue
         pts.append(hit[0] + hit[1] * out)
@@ -238,28 +245,60 @@ def ray_path(bvh, pts_xyz, toward, out=0.004):
     return res
 
 
-def ring_tube(name, pts, r, mat, seg=10, fluffy=0.0, seed=0, closed=True):
-    """Tube (col, poignet, bordure en fourrure) le long d'une boucle de points."""
+def resample(pts, step, closed=True):
+    """Points régulièrement espacés le long d'une polyligne (pas de rangées tassées ou étirées)."""
     P = [Vector(p) for p in pts]
     if closed:
         P = P + [P[0]]
+    L = [0.0]
+    for a, b in zip(P[:-1], P[1:]):
+        L.append(L[-1] + (b - a).length)
+    n = max(3 if closed else 2, int(round(L[-1] / step)))
+    out, k = [], 0
+    for m in range(n if closed else n + 1):
+        t = L[-1] * m / n
+        while k < len(L) - 2 and L[k + 1] < t:
+            k += 1
+        seg = L[k + 1] - L[k]
+        u = (t - L[k]) / seg if seg > 1e-9 else 0.0
+        out.append(P[k].lerp(P[k + 1], u))
+    return out
+
+
+def ring_tube(name, pts, r, mat, seg=10, fluffy=0.0, seed=0, closed=True):
+    """Tube (col, poignet, bordure en fourrure) le long d'une boucle de points.
+    Repères à rotation minimale : le tube ne se vrille pas là où la boucle devient verticale."""
+    P = [Vector(p) for p in pts]
+    N = len(P)
+    T = []
+    for i in range(N):
+        if closed:
+            tg = P[(i + 1) % N] - P[(i - 1) % N]
+        else:
+            tg = P[min(i + 1, N - 1)] - P[max(i - 1, 0)]
+        T.append(tg.normalized() if tg.length > 1e-9 else Vector((1, 0, 0)))
+    up = Vector((0, 0, 1)) if abs(T[0].z) < 0.9 else Vector((1, 0, 0))
+    A = [T[0].cross(up).normalized()]
+    for i in range(1, N):
+        a = A[-1] - T[i] * A[-1].dot(T[i])
+        A.append(a.normalized() if a.length > 1e-9 else A[-1])
+    if closed:
+        # écart de rotation accumulé sur le tour : réparti le long de la boucle
+        a = A[-1] - T[0] * A[-1].dot(T[0]); a.normalize()
+        tw = math.atan2(T[0].cross(A[0]).dot(a), A[0].dot(a))
+        A = [Quaternion(T[i], -tw * i / N) @ A[i] for i in range(N)]
     bm = bmesh.new()
     rows = []
-    N = len(P)
     for i, c in enumerate(P):
-        tg = (P[(i + 1) % N if not closed else min(i + 1, N - 1)] - P[max(i - 1, 0)])
-        if tg.length < 1e-6:
-            tg = Vector((1, 0, 0))
-        tg.normalize()
-        up = Vector((0, 0, 1)) if abs(tg.z) < 0.9 else Vector((1, 0, 0))
-        a = tg.cross(up).normalized(); b = tg.cross(a).normalized()
+        a = A[i]; b = T[i].cross(a).normalized()
         ring = []
         for k in range(seg):
             ang = k / seg * 2 * math.pi
             rr = r * (1 + (noise.noise(Vector((i * 0.7, k * 0.9, seed))) * fluffy if fluffy else 0))
             ring.append(bm.verts.new(c + (a * math.cos(ang) + b * math.sin(ang)) * rr))
         rows.append(ring)
-    for r0, r1 in zip(rows[:-1], rows[1:]):
+    pairs = list(zip(rows[:-1], rows[1:])) + ([(rows[-1], rows[0])] if closed else [])
+    for r0, r1 in pairs:
         for k in range(seg):
             bm.faces.new((r0[k], r0[(k + 1) % seg], r1[(k + 1) % seg], r1[k]))
     if not closed:
