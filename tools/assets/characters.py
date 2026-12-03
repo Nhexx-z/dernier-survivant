@@ -230,9 +230,39 @@ def build(spec):
     hs, lo, hi, eyes, openings = F.head_sdf(p, J)
     v, f = SDF.mesh(hs, lo, hi, 0.0016 * VOX)
     head = SDF.to_blender('head', v, f)
-    # jonction du cou : chaque peau perd ce qui est caché dans l'autre (pas de surfaces superposées)
-    trim_inside(head, sh, -0.0025)
-    trim_inside(body, hs, -0.0025)
+    # cou : la tête et le corps sont deux maillages qui se croisent en biais (arête visible, lamelles).
+    # Près de leur rencontre, la tête est posée sur l'union lissée des deux volumes (congé de rayon kf) et
+    # recouvre tout le congé ; le corps, dessous, est rentré de dl pour ne jamais affleurer.
+    kf, dl = 0.012 * s, 0.0015
+    zc = F.head_center(p, J)[0][2]
+    def U(P):
+        a_, b_ = sh(P), hs(P)
+        h_ = np.clip(0.5 + 0.5 * (b_ - a_) / kf, 0.0, 1.0)
+        return b_ * (1 - h_) + a_ * h_ - kf * h_ * (1 - h_)
+    def grad(fn, P, e_=1e-4):
+        return np.stack([(fn(P + np.eye(3)[k] * e_) - fn(P - np.eye(3)[k] * e_)) / (2 * e_) for k in range(3)], 1)
+    def co(o):
+        X = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', X); return X.reshape(-1, 3)
+    def set_co(o, X):
+        o.data.vertices.foreach_set('co', np.ascontiguousarray(X).ravel()); o.data.update()
+    Ph = co(head); dh = sh(Ph)
+    sel = np.nonzero((dh > -kf) & (dh < kf) & (Ph[:, 2] < zc))[0]
+    Q = Ph[sel].copy()
+    for _ in range(10):
+        G = grad(U, Q); st_ = (U(Q) / ((G * G).sum(1) + 1e-9))[:, None] * G
+        n_ = np.linalg.norm(st_, axis=1, keepdims=True)
+        Q -= st_ * np.minimum(1.0, 0.004 / (n_ + 1e-12))
+    print('cou : tête posée sur le congé', len(sel), 'sommets, écart résiduel max', round(float(np.abs(U(Q)).max()) * 1000, 2), 'mm')
+    Ph[sel] = Q; set_co(head, Ph)
+    Pb = co(body); db = hs(Pb)
+    t_ = np.clip((1.3 * kf - db) / (0.6 * kf), 0.0, 1.0); t_ = t_ * t_ * (3 - 2 * t_)
+    sb = np.nonzero((t_ > 0) & (db > -kf) & (Pb[:, 2] < zc))[0]
+    if len(sb):
+        G = grad(sh, Pb[sb]); G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-9
+        Pb[sb] -= G * (dl * t_[sb])[:, None]; set_co(body, Pb)
+    # ce qui reste caché loin dans l'autre volume disparaît
+    trim_inside(head, sh, -kf)
+    trim_inside(body, hs, -kf)
     B.decimate_to(head, 9000)
     hands = []
     for side in ('L', 'R'):
