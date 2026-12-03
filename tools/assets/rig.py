@@ -257,13 +257,42 @@ def leg_ik(arm, s, ankle, pole, toe_dir, side):
     aim(arm, 'toe.' + s, Vector((toe_dir.x, toe_dir.y, 0)).normalized() if Vector((toe_dir.x, toe_dir.y)).length > 1e-3 else toe_dir, side)
 
 
-def arm_ik(arm, s, wrist, pole, hand_dir, hand_side):
+def hand_frame(arm, s):
+    """Repère de la main au repos, en coordonnées de l'os : direction des doigts (poignet → base du majeur)
+    et ligne des jointures (auriculaire → index), orthogonalisée."""
+    bones = arm.data.bones
+    inv = bones['hand.' + s].matrix_local.to_3x3().inverted()
+    f = (inv @ (bones['f_middle1.' + s].head_local - bones['hand.' + s].head_local)).normalized()
+    k = inv @ (bones['f_index1.' + s].head_local - bones['f_pinky1.' + s].head_local)
+    return f, (k - f * k.dot(f)).normalized()
+
+
+def hand_aim(arm, s, d, knuckle):
+    """Oriente la main d'après son anatomie : doigts vers d, jointures (auriculaire → index) vers knuckle."""
+    f, k = hand_frame(arm, s)
+    d = Vector(d).normalized()
+    K = Vector(knuckle)
+    K = (K - d * K.dot(d)).normalized()
+    A = Matrix((d, K, d.cross(K))).transposed()
+    L = Matrix((f, k, f.cross(k))).transposed()
+    pb = arm.pose.bones['hand.' + s]
+    M = (A @ L.transposed()).to_4x4()
+    M.translation = pb.matrix.translation
+    pb.matrix = M
+    upd()
+
+
+def arm_ik(arm, s, wrist, pole, hand_dir, hand_side, knuckle=None):
+    """Bras par cinématique inverse ; avec knuckle, la main est orientée par hand_aim (hand_side ignoré)."""
     sh = head_pos(arm, 'upperarm.' + s)
     l1, l2 = blen(arm, 'upperarm.' + s), blen(arm, 'forearm.' + s)
     el = ik2(sh, wrist, l1, l2, pole)
     aim(arm, 'upperarm.' + s, el - sh, Vector((0, 0, 1)))
     aim(arm, 'forearm.' + s, wrist - head_pos(arm, 'forearm.' + s), Vector((0, 0, 1)))
-    aim(arm, 'hand.' + s, hand_dir, hand_side)
+    if knuckle is not None and 'f_index1.' + s in arm.data.bones:
+        hand_aim(arm, s, hand_dir, knuckle)
+    else:
+        aim(arm, 'hand.' + s, hand_dir, hand_side)
 
 
 def key_all(arm, frame, bones=None):

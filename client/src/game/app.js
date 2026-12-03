@@ -18,7 +18,7 @@ import { Input, keyLabel } from './input.js';
 import { LocalSession } from './session.js';
 import { loadSave, persist, grantAccountXp } from './save.js';
 import { ensureMissions, checkMissions, checkDaily, fmtTime } from './progress.js';
-import { SHIPS, ZT, mapById, nightAt, PLAYER_COLORS, shipById } from '../../../shared/data.js';
+import { SURVIVOR, ZT, mapById, nightAt, PLAYER_COLORS, shipById } from '../../../shared/data.js';
 import { CAM_EL } from '../render/core.js';
 import { NetClient } from '../net/client.js';
 import { icon } from '../ui/icons.js';
@@ -39,8 +39,7 @@ export class App {
     this.save = loadSave();
     ensureMissions(this.save);
     this.state = 'boot'; this.overlay = null;
-    this.session = null; this.me = 0; this.coop = false;
-    this.browse = Math.max(0, SHIPS.findIndex(s => s.id === this.save.ship));
+    this.session = null; this.me = 0;
     this.banner = null; this.hint = null; this.lvlFx = 0; this.comboPop = 0;
     this.camL = { x: 0, y: 0 }; this.slow = 0;
     this.show = { x: 0, z: 0, spin: 0, rect: null, decor: [] };
@@ -75,7 +74,7 @@ export class App {
       this.buildShowcase();
       this.setLoad(0.55, 'Chargement des modèles…');
       const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
-      await wait(Promise.all([preloadSurvivor(this.save.ship || 'nova'), preloadZombies(), preloadProps(), this.ground.preload(this.currentMap().id)]), 25000);
+      await wait(Promise.all([preloadSurvivor(SURVIVOR), preloadZombies(), preloadProps(), this.ground.preload(this.currentMap().id)]), 25000);
       this.setLoad(0.62); await tick();
       this.hud = new Hud(document.getElementById('hud'));
       this.audio = new Audio(this.save.settings);
@@ -160,8 +159,8 @@ export class App {
     } else if (this.rotPaused) { this.rotPaused = false; if (this.state === 'pause') this.resume(); }
   }
   keyLabels() {
-    const K = this.save.settings.keys, co = this.coop;
-    const l = a => keyLabel(K[a][0]) + (co ? ' · ' + keyLabel(K['p2' + a][0]) : '');
+    const K = this.save.settings.keys;
+    const l = a => keyLabel(K[a][0]);
     return { dash: l('dash'), nova: l('nova'), over: l('over'), hole: l('hole') };
   }
   // Thème clair / sombre des interfaces (« auto » suit le réglage du système)
@@ -205,34 +204,24 @@ export class App {
   playerDesc(id, shipId, name, color) {
     return { id, ship: shipId, name, color, perm: this.save.perm };
   }
-  startLocal(coop) {
+  startLocal() {
     this.audio.init();
-    this.coop = !!coop;
     const s = this.save;
-    const players = [this.playerDesc(0, s.ships.includes(s.ship) ? s.ship : 'nova', s.name, coop ? PLAYER_COLORS[0] : null)];
-    if (coop) {
-      const s2 = s.ships.includes(s.ship2) ? s.ship2 : s.ships.find(x => x !== s.ship) || s.ship;
-      players.push(this.playerDesc(1, s2, 'Joueur 2', PLAYER_COLORS[1]));
-    }
+    const players = [this.playerDesc(0, SURVIVOR, s.name, null)];
     for (const m of s.missions) delete m.lock;
     persist(s);
-    this.session = new LocalSession({ mode: coop ? 'coop' : 'solo', map: s.map, players, spawnR: this.spawnR() });
+    this.session = new LocalSession({ mode: 'solo', map: s.map, players, spawnR: this.spawnR() });
     this.me = 0;
     this.beginSession();
     const map = this.session.view.map;
-    this.showBanner(map.name.toUpperCase() + (coop ? ' · COOP' : ''), map.icon, '#ffcb3d', 2.2);
-    if (!s.tutorialDone && !coop) this.tutorial = { step: 0, t: 0 };
+    this.showBanner(map.name.toUpperCase(), map.icon, '#ffcb3d', 2.2);
+    if (!s.tutorialDone) this.tutorial = { step: 0, t: 0 };
   }
-  // Défense de base (solo ou coop locale) : protéger le drapeau, construire entre les vagues
-  startBase(coop) {
+  // Défense de base : protéger le drapeau, construire entre les vagues
+  startBase() {
     this.audio.init();
-    this.coop = !!coop;
     const s = this.save;
-    const players = [this.playerDesc(0, s.ships.includes(s.ship) ? s.ship : 'nova', s.name, coop ? PLAYER_COLORS[0] : null)];
-    if (coop) {
-      const s2 = s.ships.includes(s.ship2) ? s.ship2 : s.ships.find(x => x !== s.ship) || s.ship;
-      players.push(this.playerDesc(1, s2, 'Joueur 2', PLAYER_COLORS[1]));
-    }
+    const players = [this.playerDesc(0, SURVIVOR, s.name, null)];
     const map = ['prairie', 'foret', 'cimetiere'].includes(s.map) ? s.map : 'foret';
     this.session = new LocalSession({ mode: 'base', map, players, spawnR: this.spawnR() });
     this.me = 0;
@@ -248,7 +237,6 @@ export class App {
   startOnline(session) {
     this.audio.init();
     if (this.session) this.endSession();
-    this.coop = false;
     this.session = session;
     this.me = session.me;
     this.beginSession();
@@ -281,7 +269,7 @@ export class App {
     if (this.session && this.session.net) this.net.leaveRoom();
     if (this.build) this.build.type = null;
     const bb = document.getElementById('buildBar'); if (bb) bb.classList.remove('on');
-    this.session = null; this.coop = false;
+    this.session = null;
     try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
     this.fx.clear(); this.fx.hideAll();
     for (const s of this.survivors) s.hide();
@@ -295,7 +283,7 @@ export class App {
     if (this.state !== 'play' || !this.session) return;
     if (pid === 0) this.input.vibrate(12, this.save.settings.vib);
     if (this.session.net) { if (pid === 0) this.net.ability(a); return; }
-    if (pid === 1 && !this.coop) return;
+    if (pid !== 0) return;
     const ok = this.session.ability(pid, a);
     if (!ok) this.audio.play('deny');
   }
@@ -327,12 +315,12 @@ export class App {
   }
   collectInputs() {
     const inputs = new Map(), view = this.session.view;
-    const ids = this.session.net ? [this.me] : this.coop ? [0, 1] : [0];
+    const ids = [this.session.net ? this.me : 0];
     for (const id of ids) {
       const pid = this.session.net ? 0 : id;
-      const [mx, my] = this.input.move(pid, this.coop);
+      const [mx, my] = this.input.move(pid);
       const inp = { mx, my, ax: 0, ay: 0, aim: false };
-      const pad = this.input.padAim(pid, this.coop);
+      const pad = this.input.padAim(pid);
       const p = view.playerById(id);
       const ta = pid === 0 && this.input.touch ? this.input.touchAim() : null;
       if (pad) { inp.ax = pad[0]; inp.ay = pad[1]; inp.aim = true; }
@@ -347,8 +335,8 @@ export class App {
         inp.use = (pid === 0 && !building && (bt & 2) === 2) || this.input.pressed(pid === 0 ? ['KeyC'] : ['Numpad0']);
         // tactile : on tire en tenant le stick de tir (glisser = viser, toucher = visée auto) ; sinon on coupe / répare
         if (this.input.touch && pid === 0) { const f = this.input.touchFire(); inp.fire = f; inp.auto = f && !inp.aim; inp.use = !f; }
-        if (this.input.padFor && this.input.padFor(pid, this.coop)) {
-          const pad = this.input.padFor(pid, this.coop);
+        if (this.input.padFor(pid)) {
+          const pad = this.input.padFor(pid);
           if (pad.buttons[7] && pad.buttons[7].pressed) inp.fire = true;
           if (pad.buttons[2] && pad.buttons[2].pressed) inp.use = true;
         }
@@ -394,7 +382,7 @@ export class App {
         this.missionT = 0.5;
         for (const m of checkMissions(this.save, view, me)) { persist(this.save); this.menus.toast(`Mission accomplie : ${m.text} · +${m.coins} pièces, +1 gemme`, 'circle-check', 'ok'); this.audio.play('mission'); }
       }
-      if (!this.flags.record && this.save.best > 30 && view.t > this.save.best && !this.coop) { this.flags.record = true; this.showBanner('NOUVEAU RECORD', 'trophy', '#ffcb3d', 2.5); this.audio.play('chest'); }
+      if (!this.flags.record && this.save.best > 30 && view.t > this.save.best) { this.flags.record = true; this.showBanner('NOUVEAU RECORD', 'trophy', '#ffcb3d', 2.5); this.audio.play('chest'); }
     }
     if (!this.flags.night && view.map.night.base < 0.3 && view.t > view.map.night.start + 5) { this.flags.night = true; this.showBanner('LA NUIT TOMBE', 'moon', '#a9c6ff', 2.4); }
     this.updateTutorial(dt, me);
@@ -503,14 +491,14 @@ export class App {
     const kills = w.players.reduce((a, q) => a + q.kills, 0);
     const axp = Math.round(kills / 5 + w.t / 4 + w.bossKills * 40 + p.lvl * 4);
     const ups = grantAccountXp(save, axp);
-    const rec = !this.coop && w.t > prevBest;
+    const rec = w.t > prevBest;
     if (rec) save.best = w.t;
     save.bestKills = Math.max(save.bestKills, p.kills);
     save.bestLvl = Math.max(save.bestLvl, p.lvl);
     save.bestCombo = Math.max(save.bestCombo, p.bestCombo);
     persist(save);
     this.audio.stopMusic();
-    this.menus.openOver({ local: true, rec, earned, axp, ups, axpBefore, world: w, player: p, coop: this.coop });
+    this.menus.openOver({ local: true, rec, earned, axp, ups, axpBefore, world: w, player: p });
     void before;
   }
 
@@ -532,7 +520,7 @@ export class App {
         else this.hud.overlay({ red: 0, warm: 0, flash: this.fx.flash });
         this.hud.world(view, this.fx, this.core, this.me);
         this.hud.draw({
-          view, me: this.me, ts, fx: this.fx, core: this.core, coop: this.coop, touch: this.input.touch, mode: view.mode,
+          view, me: this.me, ts, fx: this.fx, core: this.core, touch: this.input.touch, mode: view.mode,
           banner: this.banner, hint: this.hint, lvlFx: this.lvlFx, comboPop: this.comboPop, input: this.input, press: this.input.pressFx,
           pending: S.net && me.opts && !this.menus.stripOpen, fpsOn: this.save.settings.fps, fpsVal: this.fpsS.v,
         });
@@ -551,11 +539,11 @@ export class App {
     let night;
     if (S) {
       const view = S.view, me = view.playerById(this.me);
-      // Caméra : suit le joueur (ou le centre de l'équipe en coop locale), légère avance dans le sens de la course
+      // Caméra : suit le joueur, légère avance dans le sens de la course
       let tx, tz;
-      if (this.coop || !me || me.out) { tx = view.cx; tz = view.cy; } else { tx = me.x; tz = me.y; }
+      if (!me || me.out) { tx = view.cx; tz = view.cy; } else { tx = me.x; tz = me.y; }
       if (me && me.out) { const alive = view.players.find(q => !q.out); if (alive) { tx = alive.x; tz = alive.y; } }
-      const lead = me && !this.coop && me.moving;
+      const lead = me && me.moving;
       const lk = Math.min(1, dt * 3);
       this.camL.x += ((lead ? me.lmx * 50 : 0) - this.camL.x) * lk; this.camL.y += ((lead ? me.lmy * 50 : 0) - this.camL.y) * lk;
       core.camT.x = tx + this.camL.x; core.camT.z = tz + this.camL.y;
@@ -854,7 +842,7 @@ export class App {
     this.campLight.intensity = 26 * flick;
     for (const f of SH.flames) f.quaternion.copy(cam.quaternion);
     SH.glow.material.opacity = 0.55 * flick;
-    const sv = this.survivors[0], sh = SHIPS[this.browse] || SHIPS[0];
+    const sv = this.survivors[0], sh = shipById(SURVIVOR);
     if (sv.look !== sh.id) { sv.setLook(sh.id); SH.spin = 1; }
     sv.setKit(sh.start);
     SH.spin = Math.max(0, SH.spin - (dt || 0.016) * 2.2);

@@ -140,7 +140,7 @@ export class Hud {
 
   /* ---------- HUD principal ---------- */
   draw(st) {
-    const { view, me, ts, fx, core, coop, touch, mode, pending } = st;
+    const { view, me, ts, fx, core, touch, mode, pending } = st;
     const c = this.ctx, p = view.playerById(me);
     if (!p) return;
     this.scaled();
@@ -163,8 +163,7 @@ export class Hud {
       }
       by += h + 4;
     };
-    if (coop) for (const q of view.players) plBar(q, 18, 'J' + (q.id + 1));
-    else plBar(p, 22, '');
+    plBar(p, 22, '');
     this.bar(hx, by, hw, 13, clamp(p.xp / p.xpNext, 0, 1), '#9ef36a', '#3fae2a');
     by += 17;
     // Armes (5 cases) puis bonus passifs
@@ -262,7 +261,7 @@ export class Hud {
       c.globalAlpha = 1;
     }
     if (touch) { this.layoutTouch(W, H); this.touchControls(st, p); } else this.touchLayout = null;
-    this.abilities(p, view, ts, touch, coop, W, H, B, st.press);
+    this.abilities(p, view, ts, touch, W, H, B, st.press);
     // Radar
     if (!touch) this.radar(view, me, L, B, mode, core);
     // Améliorations en attente (mode en ligne : non bloquant)
@@ -316,7 +315,7 @@ export class Hud {
     }
     return wy + 44;
   }
-  abilities(p, view, ts, touch, coop, W, H, B, press) {
+  abilities(p, view, ts, touch, W, H, B, press) {
     const c = this.ctx, am = (1 - 0.08 * (p.perm?.ultcd || 0)) * (1 - 0.1 * (p.up.focus || 0));
     const pos = {}, now = performance.now();
     if (touch) {

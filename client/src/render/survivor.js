@@ -110,6 +110,16 @@ class Rig {
 }
 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+const G1 = new THREE.Vector3(), G2 = new THREE.Vector3(), G3 = new THREE.Vector3(), G4 = new THREE.Vector3(), G5 = new THREE.Vector3();
+const J1 = new THREE.Vector3(), J2 = new THREE.Vector3(), J3 = new THREE.Vector3(), J4 = new THREE.Vector3();
+const GR = new THREE.Vector3(), WR = new THREE.Vector3(), WUP = new THREE.Vector3(), WFW = new THREE.Vector3();
+// Centre du cercle passant par a, b, c (null si alignés)
+function circumcenter(a, b, c, out) {
+  const ab = G1.subVectors(b, a), ac = G2.subVectors(c, a), n = G3.crossVectors(ab, ac), n2 = n.lengthSq();
+  if (n2 < 1e-12) return null;
+  const t = G4.crossVectors(n, ab).multiplyScalar(ac.lengthSq()).add(G5.crossVectors(ac, n).multiplyScalar(ab.lengthSq()));
+  return out.copy(a).addScaledVector(t, 1 / (2 * n2));
+}
 
 export class Survivor {
   constructor(scene) {
@@ -297,7 +307,20 @@ export class Survivor {
     bone.quaternion.premultiply(Q2);
     bone.updateMatrixWorld(true);
   }
-  // Arme dans les mains : pistolet dans l'axe de l'avant-bras, arme longue de la main droite vers la gauche
+  // Centre de la prise d'une main : la poignée passe au centre du cercle des articulations du majeur fléchi
+  // (repli : paume, dans l'axe de l'avant-bras)
+  gripPoint(side, out) {
+    const b = this.rig.bone, h = b['hand' + side], m1 = b['f_middle1' + side], m2 = b['f_middle2' + side], m3 = b['f_middle3' + side];
+    h.getWorldPosition(out);
+    if (m1 && m2 && m3) {
+      const c = circumcenter(m1.getWorldPosition(J1), m2.getWorldPosition(J2), m3.getWorldPosition(J3), J4);
+      if (c && c.distanceTo(out) < 0.15 * SCALE * this.base) return out.copy(c);
+    }
+    b['forearm' + side].getWorldPosition(J1);
+    return out.addScaledVector(J1.subVectors(out, J1).normalize(), 0.055 * SCALE * this.base);
+  }
+  // Arme dans les mains, orientée par la main droite (haut de l'arme = ligne des jointures auriculaire → index).
+  // Pistolet : canon dans l'axe de la main. Arme longue : de la prise droite vers la prise gauche.
   placeWeapons(p, ready) {
     const R = this.rig, W = this.wep;
     const active = this.held;
@@ -307,18 +330,20 @@ export class Survivor {
     const b = R.bone, hR = b.handR, hL = b.handL, fR = b.forearmR;
     if (!hR || !hL || !fR) return;
     const wo = W[active];
-    hR.getWorldPosition(V1); // poignet droit
-    const hand = V1.clone();
-    fR.getWorldPosition(V2);
-    const dir = V3.subVectors(hand, V2).normalize();
-    const palm = hand.clone().addScaledVector(dir, 0.055 * SCALE * this.base);
-    let target;
-    if (active === 'pistol') target = palm.clone().add(dir);
-    else { hL.getWorldPosition(V2); target = V2.clone().addScaledVector(V3.subVectors(V2, hand).normalize(), 0.03 * SCALE); }
-    wo.position.copy(palm);
-    wo.up.copy(UP);
+    const grip = this.gripPoint('R', GR), wrist = hR.getWorldPosition(WR), up = WUP, fwd = WFW;
+    if (b.f_index1R && b.f_pinky1R) up.subVectors(b.f_index1R.getWorldPosition(V1), b.f_pinky1R.getWorldPosition(V2)).normalize();
+    else up.copy(UP);
+    if (active === 'pistol') {
+      if (b.f_middle1R) fwd.subVectors(b.f_middle1R.getWorldPosition(V1), wrist); else fwd.subVectors(wrist, fR.getWorldPosition(V1));
+      fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    } else {
+      fwd.subVectors(this.gripPoint('L', V2), grip).normalize();
+      up.addScaledVector(fwd, -up.dot(fwd)).normalize();
+    }
+    wo.position.copy(grip);
+    wo.up.copy(up);
     wo.scale.setScalar(SCALE * this.base);
-    wo.lookAt(target);
+    wo.lookAt(V1.copy(grip).add(fwd));
     wo.visible = this.root.visible;
     this.wVis = wo.visible;
     wo.updateMatrixWorld();

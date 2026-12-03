@@ -2,7 +2,7 @@
 
 Jeu de survie zombie en 3D, jouable directement dans le navigateur.
 
-- **Solo** et **coop à 2 sur le même écran**.
+- **Solo**, avec un seul survivant jouable, riggé et animé.
 - **Coop en ligne** jusqu'à 4 joueurs.
 - **Mode classé « Dernier Survivant »** de 2 à 8 joueurs, avec MMR, rangs, historique et classement mondial.
 
@@ -24,7 +24,7 @@ Ton survivant tire tout seul : tu te déplaces, tu ramasses les cristaux, tu cho
 
 | Domaine | Contenu |
 |---|---|
-| **Jeu** | 5 lieux (prairie, forêt, ville, désert, cimetière) avec cycle jour/nuit, 6 survivants, 7 armes et leurs 7 évolutions, 7 bonus passifs, 4 compétences (roulade, Méga-Bombe, rage, tornade), 6 types de zombies de tailles variables, élites, Mastodontes, « nuit sanglante » après 7 minutes |
+| **Jeu** | 5 lieux (prairie, forêt, ville, désert, cimetière) avec cycle jour/nuit, 1 survivant, 7 armes et leurs 7 évolutions, 7 bonus passifs, 4 compétences (roulade, Méga-Bombe, rage, tornade), 6 types de zombies de tailles variables, élites, Mastodontes, « nuit sanglante » après 7 minutes |
 | **Défense de base** | Protéger un drapeau contre des vagues de zombies : couper du bois, construire barricades, murs renforcés, pieux et tourelles, réparer ; les zombies cassent ce qui leur barre la route ; tir manuel à la souris |
 | **Progression solo** | Missions, bonus quotidien, niveau de compte, pièces et gemmes, boutique de bonus permanents, seconde chance |
 | **En ligne** | Serveur qui fait autorité, salons privés avec code, salons publics, partie rapide, matchmaking classé par MMR, arrivée en cours de partie (coop), reconnexion automatique |
@@ -110,7 +110,7 @@ docker run -p 8080:8080 -e DATABASE_URL=postgres://... dernier-survivant
 Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie le site et le jeu sur `https://<utilisateur>.github.io/dernier-survivant/` à chaque mise à jour.
 
 1. Active Pages une seule fois : **Settings → Pages → Source : GitHub Actions**.
-2. Sur GitHub Pages seul, le solo et la coop sur le même écran fonctionnent. Le multijoueur affiche « bientôt disponible », car Pages n'héberge pas de serveur.
+2. Sur GitHub Pages seul, le solo fonctionne. Le multijoueur affiche « bientôt disponible », car Pages n'héberge pas de serveur.
 3. Pour activer le multijoueur depuis Pages :
    - déploie le serveur (Render, Docker…) avec `ALLOWED_ORIGINS=https://<utilisateur>.github.io` ;
    - ajoute l'adresse du serveur dans **Settings → Secrets and variables → Actions → Variables → `SERVER_URL`** ;
@@ -134,7 +134,7 @@ Il faut le module Python `bpy` (Blender 4.2, Python 3.11), `numpy`, `pillow` et 
 ```bash
 python3.11 -m venv .blender && .blender/bin/pip install bpy==4.2.0 pillow scikit-image
 .blender/bin/python tools/assets/foliage_tex.py   # atlas de feuillage peint → client/public/tex
-.blender/bin/python tools/assets/characters.py    # survivants → client/public/models
+.blender/bin/python tools/assets/hero.py          # personnage jouable (source/hero.glb riggé et animé)
 .blender/bin/python tools/assets/zombies.py
 .blender/bin/python tools/assets/weapons.py
 .blender/bin/python tools/assets/props.py        # décors (avec la nature stylisée de nature.py)

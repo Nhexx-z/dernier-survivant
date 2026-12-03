@@ -64,7 +64,6 @@ export class Input {
     if (e.repeat || !this.onAction) return;
     const K = this.getKeys();
     for (const a of ['dash', 'nova', 'over', 'hole', 'pause']) if (K[a].includes(e.code)) this.onAction(a, 0, e.code);
-    for (const a of ['dash', 'nova', 'over', 'hole']) if (K['p2' + a].includes(e.code)) this.onAction(a, 1, e.code);
   }
   pdown(e) {
     if (e.pointerType !== 'touch' || !this.touchAllowed() || !this.layout) return;
@@ -142,29 +141,18 @@ export class Input {
       }
     });
   }
-  /**
-   * Manette associée à un joueur. En coop locale : 2 manettes = une chacun ; 1 manette = J2 (J1 au clavier).
-   */
-  padFor(pid, coop) {
-    const P = this.pads;
-    if (!coop) return pid === 0 ? P[0] : null;
-    if (P.length >= 2) return P[pid];
-    return pid === 1 ? P[0] : null;
-  }
-  move(pid, coop) {
+  // Manette du joueur (la première branchée)
+  padFor(pid) { return pid === 0 ? this.pads[0] : null; }
+  move(pid) {
     const K = this.getKeys();
-    const pre = pid === 1 ? 'p2' : '';
     let mx = 0, my = 0;
-    if (pid === 0 || coop) {
-      const up = K[pre + 'up'], dn = K[pre + 'down'], lf = K[pre + 'left'], rt = K[pre + 'right'];
-      // En coop, les flèches sont au J2 : on les retire du J1
-      const f = c => !(coop && pid === 0 && c.startsWith('Arrow'));
-      if (this.pressed(up.filter(f))) my -= 1;
-      if (this.pressed(dn.filter(f))) my += 1;
-      if (this.pressed(lf.filter(f))) mx -= 1;
-      if (this.pressed(rt.filter(f))) mx += 1;
+    if (pid === 0) {
+      if (this.pressed(K.up)) my -= 1;
+      if (this.pressed(K.down)) my += 1;
+      if (this.pressed(K.left)) mx -= 1;
+      if (this.pressed(K.right)) mx += 1;
     }
-    const pad = this.padFor(pid, coop);
+    const pad = this.padFor(pid);
     if (pad) {
       const b = j => pad.buttons[j] && pad.buttons[j].pressed;
       if (b(12)) my -= 1; if (b(13)) my += 1; if (b(14)) mx -= 1; if (b(15)) mx += 1;
@@ -182,8 +170,8 @@ export class Input {
     return [0, 0];
   }
   // Visée au stick droit de la manette (prioritaire sur la souris)
-  padAim(pid, coop) {
-    const pad = this.padFor(pid, coop);
+  padAim(pid) {
+    const pad = this.padFor(pid);
     if (!pad) return null;
     const ax = pad.axes[2] || 0, ay = pad.axes[3] || 0;
     return Math.hypot(ax, ay) > 0.35 ? [ax, ay] : null;

@@ -1,6 +1,6 @@
 // Menus HTML. Tous les textes venant d'autres joueurs passent par esc() : aucune injection possible.
 import { icon, flag, FLAGS } from './icons.js';
-import { SHIPS, MAPS, PERMS, permCost, permCapped, INF, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, ABIL, axpFor, levelReward, mapById, shipById, REVIVE_COST, REVIVE_GEMS, PLAYER_COLORS } from '../../../shared/data.js';
+import { MAPS, PERMS, permCost, permCapped, INF, UPG, UPGS, EVOS, FILLERS, WEAPON_IDS, MAX_WEAPONS, ABIL, axpFor, levelReward, mapById, shipById, REVIVE_COST, REVIVE_GEMS } from '../../../shared/data.js';
 import { persist, resetSave, sanitizeName, DEFAULT_KEYS } from '../game/save.js';
 import { MISSION_T, mTarget, mReward, mValue, fmtTime, fmtNum } from '../game/progress.js';
 import { keyLabel } from '../game/input.js';
@@ -13,7 +13,7 @@ const ord = n => n + (n === 1 ? 'er' : 'e');
 export class Menus {
   constructor(app) {
     this.app = app;
-    this.stripOpen = false; this.padSel = 0; this.settingsTab = 'jeu'; this.multiTab = 'online';
+    this.stripOpen = false; this.padSel = 0; this.settingsTab = 'jeu';
     this.buildStatic();
     // Petits sons d'interface
     document.addEventListener('pointerover', e => { const b = e.target.closest && e.target.closest('.btn, .mbtn, .tile, .card, .arrow, .sqbtn, .cur'); if (b && b !== this._hov) { this._hov = b; app.audio && app.audio.play('hover'); } });
@@ -36,13 +36,11 @@ export class Menus {
     $('bShop').innerHTML = icon('store') + ' Boutique';
     $('bMissions').innerHTML = icon('scroll-text') + ' Missions<span class="badge" id="mBadge"></span>';
     $('ntEdit').innerHTML = icon('pencil');
-    $('chPrev').innerHTML = icon('chevron-left'); $('chNext').innerHTML = icon('chevron-right');
-    $('chLock').innerHTML = icon('lock');
     $('pauseBtn').innerHTML = icon('pause');
     $('homeHint').textContent = '';
-    $('bPlay').onclick = () => a.startLocal(false);
+    $('bPlay').onclick = () => a.startLocal();
     $('bMulti').onclick = () => this.open('pMulti');
-    $('bBase').onclick = () => a.startBase(false);
+    $('bBase').onclick = () => a.startBase();
     $('bSettings').onclick = () => this.open('pSettings');
     $('bCredits').onclick = () => this.open('pCredits');
     $('bMaps').onclick = () => this.open('pMaps');
@@ -54,9 +52,6 @@ export class Menus {
     $('hCoins').onclick = () => this.open('pShop');
     $('hGems').onclick = () => { this.open('pShop'); setTimeout(() => { const r = $('gemRow'); if (r && r.animate) r.animate([{ transform: 'scale(1.05)' }, { transform: 'none' }], { duration: 400, iterations: 2 }); }, 60); };
     $('ntEdit').onclick = () => { this.settingsTab = 'jeu'; this.open('pSettings'); setTimeout(() => { const i = $('setName'); if (i) { i.focus(); i.select(); } }, 60); };
-    $('chPrev').onclick = () => this.browseChar(-1);
-    $('chNext').onclick = () => this.browseChar(1);
-    $('chAct').onclick = () => this.charAction();
     $('pauseBtn').onclick = () => a.pause();
   }
   tryFullscreen() {
@@ -117,48 +112,7 @@ export class Menus {
     const ready = s.missions.filter(x => !x.lock).length;
     const b = $('mBadge'); b.textContent = ready; b.style.display = ready ? '' : 'none';
     $('hProfile').classList.toggle('on', !!acc);
-    this.renderChar();
   }
-  renderChar() {
-    const a = this.app, s = this.save, sh = SHIPS[a.browse], owned = s.ships.includes(sh.id), sel = s.ship === sh.id;
-    $('chName').innerHTML = `<i style="background:${sh.color}"></i>${esc(sh.name)}<span class="count">${s.ships.length}/${SHIPS.length}</span>`;
-    $('chDesc').textContent = '';
-    // Jauges : vie et vitesse comparées aux autres survivants
-    const hpV = 100 + sh.hp, hpMax = 100 + Math.max(...SHIPS.map(x => x.hp)), spV = sh.spd, spMin = Math.min(...SHIPS.map(x => x.spd)), spMax = Math.max(...SHIPS.map(x => x.spd));
-    const bar = (label, frac, val, col) => `<div class="cstat"><span>${label}</span><span class="bar"><i style="width:${Math.round(frac * 100)}%;background:${col}"></i></span><b>${val}</b></div>`;
-    let cs = $('chStats');
-    if (!cs) { cs = document.createElement('div'); cs.id = 'chStats'; cs.className = 'cstats'; $('chDesc').after(cs); }
-    cs.innerHTML = bar('Vie', 0.35 + 0.65 * (hpV - 100) / (hpMax - 100), hpV + ' PV', 'linear-gradient(90deg,#ff9a9a,#e63946)')
-      + bar('Vitesse', 0.35 + 0.65 * (spV - spMin) / (spMax - spMin), Math.round(spV * 100) + ' %', 'linear-gradient(90deg,#9be9ff,#4aa8ff)');
-    $('chTags').innerHTML = Object.keys(sh.start).map(k => `<span class="tag">${icon(UPG[k].icon)} ${UPG[k].name}</span>`).join('') +
-      (sh.hp ? `<span class="tag">${icon('heart')} +${sh.hp} PV</span>` : '') + (sh.spd !== 1 ? `<span class="tag">${icon('footprints')} ${sh.spd > 1 ? '+' : ''}${Math.round((sh.spd - 1) * 100)} %</span>` : '');
-    const btn = $('chAct'), can = sh.gems ? s.gems >= sh.gems : s.coins >= sh.cost;
-    btn.className = 'btn ' + (sel ? '' : owned ? 'primary' : 'accent');
-    btn.innerHTML = sel ? icon('check') + ' CHOISI' : owned ? 'CHOISIR' : icon('lock-open') + ' DÉBLOQUER · ' + (sh.gems ? sh.gems + ' ' + icon('gem') : sh.cost + ' ' + icon('coin'));
-    btn.disabled = false; btn.style.opacity = owned || can ? 1 : 0.75;
-    $('chDots').innerHTML = SHIPS.map((x, i) => `<i class="${i === a.browse ? 'on' : ''}${s.ships.includes(x.id) ? '' : ' lk'}"></i>`).join('');
-    $('chLock').style.display = owned ? 'none' : '';
-  }
-  browseChar(d) {
-    const a = this.app, s = this.save;
-    a.browse = (a.browse + d + SHIPS.length) % SHIPS.length;
-    a.audio.play('click');
-    const sh = SHIPS[a.browse];
-    if (s.ships.includes(sh.id) && s.ship !== sh.id) { s.ship = sh.id; persist(s); this.app.net.updateProfile(); }
-    this.renderChar();
-  }
-  charAction() {
-    const a = this.app, s = this.save, sh = SHIPS[a.browse];
-    if (s.ships.includes(sh.id)) { s.ship = sh.id; persist(s); a.audio.play('click'); this.renderChar(); return; }
-    const can = sh.gems ? s.gems >= sh.gems : s.coins >= sh.cost;
-    if (!can) { a.audio.play('deny'); this.toast(sh.gems ? 'Il te faut ' + sh.gems + ' gemmes. Gagne-en avec les missions, les niveaux de compte et les Mastodontes.' : 'Pas assez de pièces.', sh.gems ? 'gem' : 'coin', 'bad'); return; }
-    if (sh.gems) s.gems -= sh.gems; else s.coins -= sh.cost;
-    s.ships.push(sh.id); s.ship = sh.id; persist(s);
-    a.audio.play('evo'); a.show.spin = 1;
-    this.toast(sh.name + ' rejoint l\'aventure !', 'sparkles', 'ok');
-    this.refreshHome();
-  }
-
   /* ---------- Lieux ---------- */
   mapUnlocked(m) { const s = this.save; return !m.need || s.maps.includes(m.id) || (s.mapBest[m.need.map] || 0) >= m.need.t; }
   renderMaps() {
@@ -179,7 +133,7 @@ export class Menus {
       };
       g.appendChild(b);
     }
-    $('bGo').onclick = () => this.app.startLocal(false);
+    $('bGo').onclick = () => this.app.startLocal();
     this.wireClose('pMaps');
   }
 
@@ -187,15 +141,11 @@ export class Menus {
   renderMulti() {
     const a = this.app, N = a.net, P = this.panel('pMulti'), s = this.save;
     const st = N.status;
-    if (st === 'unavailable' && this.multiTab === 'online') {
+    if (st === 'unavailable') {
       P.innerHTML = this.head('MULTIJOUEUR', 'users') + `
-        <div class="tabs"><button class="tab on" data-t="online">${icon('globe')} En ligne</button><button class="tab" data-t="local">${icon('gamepad-2')} Même écran</button></div>
         <div class="mcard" style="align-items:center;text-align:center"><h3>${icon('wifi-off')} Bientôt disponible</h3>
-        
-        <div class="btns" style="margin-top:6px"><button class="btn primary" id="goLocal">${icon('users')} Coop sur le même écran</button><button class="btn" id="goSolo">${icon('play')} Jouer en solo</button></div></div>`;
-      for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.multiTab = t.dataset.t; this.renderMulti(); };
-      $('goLocal').onclick = () => { this.multiTab = 'local'; this.renderMulti(); };
-      $('goSolo').onclick = () => a.startLocal(false);
+        <div class="btns" style="margin-top:6px"><button class="btn primary" id="goSolo">${icon('play')} Jouer en solo</button></div></div>`;
+      $('goSolo').onclick = () => a.startLocal();
       this.wireClose('pMulti');
       return;
     }
@@ -204,30 +154,9 @@ export class Menus {
       : `<span class="netstate bad">${icon('wifi-off')} Hors ligne</span> <button class="btn small" id="mRetry">${icon('refresh-cw')} Réessayer</button>`;
     const acc = N.account;
     const rk = acc ? rankOf(acc.mmr) : null;
-    P.innerHTML = this.head('MULTIJOUEUR', 'users') + `
-      <div class="tabs"><button class="tab ${this.multiTab === 'online' ? 'on' : ''}" data-t="online">${icon('globe')} En ligne</button><button class="tab ${this.multiTab === 'local' ? 'on' : ''}" data-t="local">${icon('gamepad-2')} Même écran</button></div>
-      <div id="multiBody"></div>`;
-    for (const t of P.querySelectorAll('.tab')) t.onclick = () => { this.multiTab = t.dataset.t; this.renderMulti(); };
+    P.innerHTML = this.head('MULTIJOUEUR', 'users') + `<div id="multiBody"></div>`;
     const body = $('multiBody');
-    if (this.multiTab === 'local') {
-      const own = SHIPS.filter(x => s.ships.includes(x.id));
-      const s1 = shipById(s.ship), s2 = own.find(x => x.id === s.ship2) || own.find(x => x.id !== s.ship) || own[0];
-      const pads = a.input.pads.length, ok = !a.input.touch || pads >= 1;
-      body.innerHTML = `<div class="mgrid"><div class="mcard">
-        <h3>${icon('users')} Coop à 2 sur le même écran</h3>
-        <div class="list">
-          <div class="pl"><span class="dot" style="background:${PLAYER_COLORS[0]}"></span><span class="nm">J1 · ${esc(s1.name)}</span><span class="muted kbd-only">${keyLabel(s.settings.keys.up[0])}${keyLabel(s.settings.keys.left[0])}${keyLabel(s.settings.keys.down[0])}${keyLabel(s.settings.keys.right[0])} + ${keyLabel(s.settings.keys.dash[0])}</span></div>
-          <div class="pl"><span class="dot" style="background:${PLAYER_COLORS[1]}"></span><span class="nm">J2 ·
-            <button class="arrow sm" id="p2Prev" aria-label="Précédent">${icon('chevron-left')}</button>${esc(s2.name)}<button class="arrow sm" id="p2Next" aria-label="Suivant">${icon('chevron-right')}</button></span>
-            <span class="muted kbd-only">Flèches + ${keyLabel(s.settings.keys.p2dash[0])}</span></div>
-        </div>
-        ${ok ? '' : `<p style="color:#b3202d">Manette requise pour le J2.</p>`}
-        <button class="btn primary big" id="bCoop" ${ok ? '' : 'disabled'}>${icon('play')} JOUER À 2</button>
-      </div></div>`;
-      const cyc = d => { const i = own.indexOf(s2); s.ship2 = own[(i + d + own.length) % own.length].id; persist(s); a.audio.play('click'); this.renderMulti(); };
-      $('p2Prev').onclick = () => cyc(-1); $('p2Next').onclick = () => cyc(1);
-      $('bCoop').onclick = () => a.startLocal(true);
-    } else {
+    {
       const rooms = N.rooms || [];
       body.innerHTML = `
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${stHtml}
@@ -265,7 +194,7 @@ export class Menus {
     }
     this.wireClose('pMulti');
   }
-  joinFromLink(code) { const N = this.app.net; this.multiTab = 'online'; this.open('pMulti'); N.whenOnline(() => N.joinRoom(String(code).toUpperCase().slice(0, 5))); }
+  joinFromLink(code) { const N = this.app.net; this.open('pMulti'); N.whenOnline(() => N.joinRoom(String(code).toUpperCase().slice(0, 5))); }
   renderLobby() {
     const a = this.app, N = a.net, R = N.room, P = this.panel('pLobby');
     if (!R) { P.innerHTML = this.head('SALON', 'door-open') + '<p class="sub">Aucun salon.</p>'; this.wireClose('pLobby', () => this.open('pMulti')); return; }
@@ -362,11 +291,9 @@ export class Menus {
     else if (T === 'son') body = `${range('master', 'Volume général', 'volume-2')}${range('sfx', 'Effets', 'zap')}${range('music', 'Musique', 'radio')}${tog('muted', 'Couper le son', 'volume-x')}`;
     else if (T === 'ctrl') {
       const rows = [['up', 'Haut'], ['down', 'Bas'], ['left', 'Gauche'], ['right', 'Droite'], ['dash', 'Roulade'], ['nova', 'Méga-Bombe'], ['over', 'Rage'], ['hole', 'Tornade'], ['pause', 'Pause']];
-      const rows2 = [['p2up', 'Haut'], ['p2down', 'Bas'], ['p2left', 'Gauche'], ['p2right', 'Droite'], ['p2dash', 'Roulade'], ['p2nova', 'Méga-Bombe'], ['p2over', 'Rage'], ['p2hole', 'Tornade']];
       const kb = (k, l) => `<div class="srow"><span>${l}</span><span style="display:flex;gap:6px">${[0, 1].map(i => `<button class="keybtn" data-key="${k}" data-i="${i}">${esc(keyLabel(st.keys[k][i]))}</button>`).join('')}</span></div>`;
       body = `
-        <div class="stitle">Joueur 1</div>${rows.map(([k, l]) => kb(k, l)).join('')}
-        <div class="stitle">Joueur 2 (coop même écran)</div>${rows2.map(([k, l]) => kb(k, l)).join('')}
+        ${rows.map(([k, l]) => kb(k, l)).join('')}
         <div class="stitle">${icon('gamepad-2')} Manette</div><p class="muted" style="font-size:13px">Stick gauche : bouger · stick droit : viser · A : roulade · B : Méga-Bombe · X : rage · Y : tornade · Start : pause</p>
         <div class="btns"><button class="btn small" id="keyReset">${icon('refresh-cw')} Touches par défaut</button></div>`;
     } else body = `<div class="btns"><button class="btn danger" id="bReset">${icon('triangle-alert')} Effacer la sauvegarde locale</button></div>`;
@@ -502,8 +429,7 @@ export class Menus {
     this.lvPlayer = p.id; this.padSel = 0;
     a.audio.play(p.optsFromChest ? 'chest' : 'levelup');
     if (p.opts.some(o => o.rar)) setTimeout(() => a.audio.play('rare'), 150);
-    const who = a.coop ? `<span class="rank" style="background:${p.color}">${p.id ? 'J2' : 'J1'}</span> ` : '';
-    P.innerHTML = `<div class="ptitle"><h2>${who}${p.optsFromChest ? 'RAVITAILLEMENT' : 'NIVEAU ' + p.lvl}</h2></div>
+    P.innerHTML = `<div class="ptitle"><h2>${p.optsFromChest ? 'RAVITAILLEMENT' : 'NIVEAU ' + p.lvl}</h2></div>
       <div class="cards" id="cards"></div>
       <div class="center"><button class="btn small" id="bReroll" ${p.rerolls > 0 ? '' : 'disabled'}>${icon('dice-5')} Relancer (${p.rerolls})</button></div>`;
     const cards = $('cards');
@@ -632,11 +558,10 @@ export class Menus {
     let html;
     if (d.local) {
       const w = d.world, p = d.player;
-      const ship = SHIPS.find(x => !s.ships.includes(x.id) && (x.gems ? s.gems >= x.gems : s.coins >= x.cost));
       const buyable = PERMS.filter(pp => !permCapped(pp, s.perm[pp.id] || 0) && permCost(pp, s.perm[pp.id] || 0) <= s.coins).length;
-      const tip = ship ? `${icon('sparkles')} Tu peux débloquer ${ship.name} !` : buyable ? `${icon('store')} ${buyable} amélioration${buyable > 1 ? 's' : ''} disponible${buyable > 1 ? 's' : ''} dans la boutique` : `${icon('trophy')} Record : ${fmtTime(s.best)}. Encore une partie ?`;
+      const tip = buyable ? `${icon('store')} ${buyable} amélioration${buyable > 1 ? 's' : ''} disponible${buyable > 1 ? 's' : ''} dans la boutique` : `${icon('trophy')} Record : ${fmtTime(s.best)}. Encore une partie ?`;
       const pct1 = s.axp / axpFor(s.alvl);
-      html = `<div class="ptitle"><h2>${w.base ? 'LE DRAPEAU EST TOMBÉ' : d.rec ? 'NOUVEAU RECORD !' : d.coop ? 'L\'ÉQUIPE EST TOMBÉE' : 'DÉVORÉ !'}</h2></div>${w.base ? `<p class="center" style="margin:-4px 0 8px;font-weight:800">${icon('flag')} Vagues repoussées : ${Math.max(0, w.base.wave - 1)} · meilleur : ${Math.max(0, (s.bestWave || 1) - 1)}</p>` : ''}
+      html = `<div class="ptitle"><h2>${w.base ? 'LE DRAPEAU EST TOMBÉ' : d.rec ? 'NOUVEAU RECORD !' : 'DÉVORÉ !'}</h2></div>${w.base ? `<p class="center" style="margin:-4px 0 8px;font-weight:800">${icon('flag')} Vagues repoussées : ${Math.max(0, w.base.wave - 1)} · meilleur : ${Math.max(0, (s.bestWave || 1) - 1)}</p>` : ''}
         <div class="stats">${this.stat('clock', fmtTime(w.t), 'Temps survécu')}${this.stat('zombie', fmtNum(p.kills), 'Zombies éliminés')}${this.stat('star', p.lvl, 'Niveau atteint')}${this.stat('boss', p.bossKills, 'Mastodontes')}${this.stat('flame', p.bestCombo, 'Combo max')}${this.stat('swords', fmtNum(p.dmgDone), 'Dégâts infligés')}</div>
         <div class="earn"><span style="color:#c98a00">+${d.earned} ${icon('coin')}</span>${p.gemsRun ? `<span style="color:#8a4fff">+${p.gemsRun} ${icon('gem')}</span>` : ''}${w.map.mult > 1 ? `<small>${w.map.name} ×${String(w.map.mult).replace('.', ',')}</small>` : ''}<small>total : ${s.coins} pièces · ${s.gems} gemme${s.gems > 1 ? 's' : ''}</small></div>
         <div class="acc"><div class="shield sm">${s.alvl}</div><div class="xpbar big"><i id="oXp" style="width:${Math.round((d.ups.length ? 0 : d.axpBefore) * 100)}%"></i><span>+${d.axp} XP de compte</span></div></div>
@@ -657,7 +582,7 @@ export class Menus {
     }
     P.innerHTML = html;
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-    on('oAgain', () => { if (d.local) { a.endSession(); a.startLocal(d.coop); } else { a.endSession(); this.multiTab = 'online'; this.open('pMulti'); if (d.results.ranked) a.net.queueJoin('versus'); else if (d.results.mode === 'coop' && d.results.quick) a.net.queueJoin('coop'); } });
+    on('oAgain', () => { if (d.local) { a.endSession(); a.startLocal(); } else { a.endSession(); this.open('pMulti'); if (d.results.ranked) a.net.queueJoin('versus'); else if (d.results.mode === 'coop' && d.results.quick) a.net.queueJoin('coop'); } });
     on('oShop', () => { this._shopFromOver = true; this.renderShop(); a.setState('over', 'pShop'); });
     on('oMenu', () => { a.endSession(); this.refreshHome(); a.setState('menu', 'home'); });
     this.overLock = performance.now() + 700;
@@ -684,9 +609,7 @@ export class Menus {
       if (n !== undefined && this.stripOpen) { a.net.choose(n); return true; }
     }
     if (st === 'menu' && a.overlay === 'home' && !e.repeat) {
-      if (e.code === 'Enter') { e.preventDefault(); a.startLocal(false); return true; }
-      if (e.code === 'ArrowLeft') { this.browseChar(-1); return true; }
-      if (e.code === 'ArrowRight') { this.browseChar(1); return true; }
+      if (e.code === 'Enter') { e.preventDefault(); a.startLocal(); return true; }
     }
     if (st === 'over' && a.overlay === 'pOver' && e.code === 'Enter' && performance.now() > this.overLock) { $('oAgain') && $('oAgain').click(); return true; }
     return false;
@@ -698,9 +621,8 @@ export class Menus {
     const move = d => { const f = focusables(); if (!f.length) return; const k = f.indexOf(document.activeElement); f[(k + d + f.length) % f.length].focus(); a.audio.play('hover'); };
     if (st === 'play' && a.session) {
       if (a.overlay === 'pPause') { if (b === 9 || b === 1) a.setState('play', null); else if ([12, 22, 14, 20].includes(b)) move(-1); else if ([13, 23, 15, 21].includes(b)) move(1); else if (b === 0 && document.activeElement && document.activeElement.click) document.activeElement.click(); return; }
-      let pid = 0;
-      if (a.coop && !a.session.net) pid = a.input.pads.length >= 2 ? i : 1;
-      else if (i > 0) return;
+      const pid = 0;
+      if (i > 0) return;
       const act = { 0: 'dash', 5: 'dash', 7: 'dash', 1: 'nova', 2: 'over', 3: 'hole', 9: 'pause' }[b];
       if (act) a.onAction(act, pid);
       if (a.session.net && this.stripOpen && [12, 14, 15].includes(b)) a.net.choose(b === 14 ? 0 : b === 12 ? 1 : 2);
@@ -715,11 +637,9 @@ export class Menus {
       return;
     }
     if (st === 'menu' && a.overlay === 'home') {
-      if (b === 0 || b === 9) a.startLocal(false);
+      if (b === 0 || b === 9) a.startLocal();
       else if (b === 2) this.open('pMulti');
       else if (b === 3) this.open('pSettings');
-      else if ([14, 4, 20].includes(b)) this.browseChar(-1);
-      else if ([15, 5, 21].includes(b)) this.browseChar(1);
       return;
     }
     if ([12, 22, 14, 20].includes(b)) move(-1);

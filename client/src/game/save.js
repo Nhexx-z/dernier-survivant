@@ -6,8 +6,6 @@ const OLD_KEY = 'neon-nova-save-v1';
 export const DEFAULT_KEYS = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   dash: ['Space', 'ShiftLeft'], nova: ['KeyE'], over: ['KeyR'], hole: ['KeyF'], pause: ['Escape', 'KeyP'],
-  p2up: ['ArrowUp'], p2down: ['ArrowDown'], p2left: ['ArrowLeft'], p2right: ['ArrowRight'],
-  p2dash: ['Enter', 'ShiftRight'], p2nova: ['KeyK'], p2over: ['KeyL'], p2hole: ['KeyO'],
 };
 const defSettings = () => ({
   master: 0.8, sfx: 0.9, music: 0.5, muted: false, vib: true, dmgNums: true, shake: true, quality: 'auto',
@@ -15,7 +13,7 @@ const defSettings = () => ({
 });
 const defSave = () => ({
   v: 2, coins: 0, gems: 0, best: 0, bestKills: 0, bestLvl: 0, bestCombo: 0, runs: 0, perm: {},
-  ship: 'nova', ship2: 'orbis', ships: ['nova'], missions: [], mTier: {}, lastDay: '', streak: 0,
+  ship: 'nova', ships: ['nova'], missions: [], mTier: {}, lastDay: '', streak: 0,
   map: 'prairie', maps: ['prairie'], mapBest: {}, axp: 0, alvl: 1, name: 'Survivant', flag: 'fr',
   settings: defSettings(), tutorialDone: false,
 });
@@ -37,7 +35,6 @@ export function loadSave() {
   s.ships = Array.isArray(raw.ships) ? raw.ships.filter(x => SHIPS.some(sh => sh.id === x)) : ['nova'];
   if (!s.ships.includes('nova')) s.ships.unshift('nova');
   s.ship = s.ships.includes(raw.ship) ? raw.ship : 'nova';
-  s.ship2 = SHIPS.some(sh => sh.id === raw.ship2) ? raw.ship2 : 'orbis';
   s.maps = Array.isArray(raw.maps) ? raw.maps.filter(x => MAPS.some(m => m.id === x)) : ['prairie'];
   if (!s.maps.includes('prairie')) s.maps.unshift('prairie');
   s.map = MAPS.some(m => m.id === raw.map) ? raw.map : 'prairie';

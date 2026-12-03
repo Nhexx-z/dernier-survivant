@@ -25,6 +25,36 @@ def grip(arm, right=(62, 78, 52), left=(42, 55, 38), thumb=(15, 25, 20)):
     R.finger_curl(arm, 'L', left, thumb)
 
 
+def grip_center(arm, side):
+    """Centre de la poignée tenue : centre du cercle passant par les articulations du majeur fléchi."""
+    R.upd()
+    a, b, c = (R.head_pos(arm, 'f_middle%d.%s' % (i, side)) for i in (1, 2, 3))
+    ab, ac = b - a, c - a
+    n = ab.cross(ac)
+    return a + (n.cross(ab) * ac.length_squared + ac.cross(n) * ab.length_squared) / (2 * n.length_squared)
+
+
+def long_gun(arm, s, rw, fwd, reach, r_pole, l_pole, up=Vector((0, 0, 1)), left_curl=(55, 65, 45)):
+    """Arme longue : main droite sur la poignée (pouce en haut), main gauche paume vers le haut sous le garde-main,
+    à `reach` le long du canon (le jeu aligne l'arme sur les deux prises)."""
+    B = fwd.normalized()
+    U = (up - B * up.dot(B)).normalized()
+    side = B.cross(U)  # droite de l'arme
+    R.arm_ik(arm, 'R', rw, r_pole, B - U * 0.55, None, knuckle=U + B * 0.25)
+    grip(arm, left=left_curl)
+    g = grip_center(arm, 'R')
+    dl = side + U * 0.35
+    R.arm_ik(arm, 'L', g + B * (reach * s), l_pole, dl, None, knuckle=B)
+    off = grip_center(arm, 'L') - R.head_pos(arm, 'hand.L')
+    # prise gauche à `reach` sur le canon, rapprochée si le bras ne peut pas l'atteindre (bras presque tendu au plus)
+    sh = R.head_pos(arm, 'upperarm.L')
+    lim = 0.97 * (R.blen(arm, 'upperarm.L') + R.blen(arm, 'forearm.L'))
+    r = reach * s
+    while r > 0.12 * s and (g + B * r - off - sh).length > lim:
+        r -= 0.005 * s
+    R.arm_ik(arm, 'L', g + B * r - off, l_pole, dl, None, knuckle=B)
+
+
 def relaxed(arm):
     R.finger_curl(arm, 'R', (18, 25, 15), (8, 10, 8))
     R.finger_curl(arm, 'L', (18, 25, 15), (8, 10, 8))
@@ -149,25 +179,26 @@ def aim_pistol(J, s):
         R.set_hips(arm, (0, 0, -0.02 * s), rx=-2)
         legs_planted(arm, J, s, 0.03)
         spine_pose(arm, lean=5, chest_lean=4 + 0.6 * b, twist=-6, head=(-4, 0, 5))
-        rw = Vector((-0.035 * s, -0.43 * s, 1.31 * s + 0.004 * s * b))
-        lw = Vector((0.005 * s, -0.38 * s, 1.275 * s + 0.004 * s * b))
-        R.arm_ik(arm, 'R', rw, Vector((-0.7, 0.3, -1)), Vector((0.02, -0.55, -0.85)), Vector((-1, 0, 0)))
-        R.arm_ik(arm, 'L', lw, Vector((0.8, 0.2, -1)), Vector((-0.45, -0.6, -0.5)), Vector((0, 0, 1)))
-        grip(arm)
+        # main droite pouce en haut (jointures verticales), le pistolet suit la main ; la gauche enveloppe la droite
+        rw = Vector((-0.05 * s, -0.40 * s, 1.30 * s + 0.004 * s * b))
+        R.arm_ik(arm, 'R', rw, Vector((-0.7, 0.3, -1)), Vector((0.05, -1, -0.08)), None, knuckle=Vector((0, -0.12, 1)))
+        grip(arm, left=(58, 70, 50))
+        g = grip_center(arm, 'R')
+        R.arm_ik(arm, 'L', g + Vector((0.065 * s, 0.04 * s, -0.012 * s)), Vector((0.8, 0.2, -1)), Vector((-0.55, -0.8, -0.05)), None,
+                 knuckle=Vector((0, -0.12, 1)))
     return f
 
 
 def aim_rifle(J, s):
     def f(arm, t):
         b = math.sin(t * TAU)
-        R.set_hips(arm, (0, 0, -0.03 * s), rx=-3, rz=-6)
+        # arme épaulée : buste tourné (épaule gauche en avant) pour que la main gauche tienne la pompe
+        # (crosse contre l'épaule droite, regard ramené dans l'axe du canon)
+        R.set_hips(arm, (0, 0, -0.03 * s), rx=-3, rz=-14)
         legs_planted(arm, J, s, 0.04)
-        spine_pose(arm, lean=6, chest_lean=5 + 0.6 * b, twist=-10, head=(-5, 0, 8))
-        rw = Vector((-0.12 * s, -0.23 * s, 1.17 * s + 0.004 * s * b))
-        lw = Vector((-0.05 * s, -0.55 * s, 1.215 * s + 0.004 * s * b))
-        R.arm_ik(arm, 'R', rw, Vector((-1, 0.5, -0.7)), Vector((0.05, -0.5, -0.85)), Vector((-1, 0, 0)))
-        R.arm_ik(arm, 'L', lw, Vector((0.4, 0.0, -1)), Vector((-0.3, -0.7, -0.3)), Vector((0, 0, 1)))
-        grip(arm, left=(55, 65, 45))
+        spine_pose(arm, lean=6, chest_lean=5 + 0.6 * b, twist=-34, neck=(0, 0, 12), head=(-5, 0, 22))
+        rw = Vector((-0.12 * s, -0.19 * s, 1.33 * s + 0.004 * s * b))
+        long_gun(arm, s, rw, Vector((0.15, -1, 0.0)), 0.38, Vector((-1, 0.5, -0.7)), Vector((0.4, 0.0, -1)))
     return f
 
 
@@ -214,7 +245,9 @@ def menu_pistol(J, s):
         look = math.sin(t * TAU) * 18
         spine_pose(arm, lean=2 + 0.8 * b, side=2, twist=4, neck=(0, 0, look * 0.4), head=(-3 + 2 * math.sin(t * TAU * 3), 0, look * 0.6))
         sh = R.head_pos(arm, 'upperarm.R')
-        R.arm_ik(arm, 'R', sh + Vector((-0.06 * s, -0.08 * s, -0.5 * s)), Vector((-0.3, 1, -0.2)), Vector((0.0, -0.35, -1)), Vector((-1, 0, 0)))
+        # pistolet baissé, canon vers le sol devant les pieds
+        R.arm_ik(arm, 'R', sh + Vector((-0.06 * s, -0.08 * s, -0.5 * s)), Vector((-0.3, 1, -0.2)), Vector((0.05, -0.45, -1)), None,
+                 knuckle=Vector((0, -1, 0.45)))
         sh = R.head_pos(arm, 'upperarm.L')
         R.arm_ik(arm, 'L', sh + Vector((0.07 * s, 0.0, -0.51 * s)), Vector((0.3, 1, -0.2)), Vector((0.05, -0.1, -1)), Vector((0, -1, 0)))
         grip(arm, left=(20, 28, 18))
@@ -231,9 +264,9 @@ def menu_rifle(J, s):
             R.leg_ik(arm, side, a, Vector((0.25 * sx, -1, 0.1)), toe_vec(J, side) + Vector((0.3 * sx, 0, 0)), Vector((1, 0, 0)))
         look = math.sin(t * TAU) * 14
         spine_pose(arm, lean=3 + 0.8 * b, twist=8, neck=(0, 0, look * 0.4), head=(-4, 0, look * 0.6 - 6))
-        R.arm_ik(arm, 'R', Vector((-0.13 * s, -0.13 * s, 1.03 * s)), Vector((-1, 0.6, -0.4)), Vector((0.1, -0.4, -0.9)), Vector((-1, 0, 0)))
-        R.arm_ik(arm, 'L', Vector((0.1 * s, -0.24 * s, 1.24 * s)), Vector((0.8, 0.2, -1)), Vector((-0.5, -0.5, 0.2)), Vector((0, 0, 1)))
-        grip(arm, left=(55, 65, 45))
+        # arme en travers du buste, canon vers le haut à gauche
+        long_gun(arm, s, Vector((-0.13 * s, -0.13 * s, 1.03 * s)), Vector((0.62, -0.35, 0.62)), 0.32, Vector((-1, 0.6, -0.4)),
+                 Vector((0.8, 0.2, -1)))
     return f
 
 

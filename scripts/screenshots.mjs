@@ -15,7 +15,7 @@ await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', nu
 await pg.waitForTimeout(9000);
 await pg.screenshot({ path: OUT + 'shot-menu.jpg', type: 'jpeg', quality: 82, timeout: 180000 });
 // Partie : horde en prairie
-await pg.evaluate(() => { const a = window.__app; a.save.map = 'prairie'; a.startLocal(false); });
+await pg.evaluate(() => { const a = window.__app; a.save.map = 'prairie'; a.startLocal(); });
 await pg.waitForTimeout(500);
 await pg.evaluate(() => {
   const a = window.__app, w = a.session.world, p = w.players[0];
@@ -27,7 +27,7 @@ await pg.evaluate(() => { const a = window.__app; for (const p of a.session.worl
 await pg.waitForTimeout(7000);
 await pg.screenshot({ path: OUT + 'shot-play.jpg', type: 'jpeg', quality: 82, timeout: 180000 });
 // Nuit au cimetière
-await pg.evaluate(() => { const a = window.__app; a.endSession(); a.save.map = 'cimetiere'; a.startLocal(false); });
+await pg.evaluate(() => { const a = window.__app; a.endSession(); a.save.map = 'cimetiere'; a.startLocal(); });
 await pg.waitForTimeout(500);
 await pg.evaluate(() => {
   const a = window.__app, w = a.session.world, p = w.players[0];

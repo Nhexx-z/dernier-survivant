@@ -76,7 +76,7 @@ test('mode compétitif : élimination, classement et fin de partie', () => {
 });
 
 test('coop : un joueur à terre revient au bout de 10 s', () => {
-  const w = new World({ mode: 'coop', map: 'prairie', seed: 2, players: [{ id: 0, ship: 'nova' }, { id: 1, ship: 'orbis' }] });
+  const w = new World({ mode: 'coop', map: 'prairie', seed: 2, players: [{ id: 0, ship: 'nova' }, { id: 1, ship: 'nova' }] });
   const b = w.players[1];
   b.inv = 0; b.hp = 1;
   w.hitPlayer(b, 50);

@@ -21,9 +21,6 @@ await pg.waitForFunction(() => window.__app && window.__app.state === 'menu', nu
 await pg.waitForTimeout(1500);
 await pg.screenshot({ path: OUT + 'menu.png' });
 const r = {};
-await pg.click('#chNext'); await pg.waitForTimeout(600);
-await pg.screenshot({ path: OUT + 'menu-char2.png' });
-await pg.click('#chPrev'); await pg.waitForTimeout(300);
 for (const id of ['bSettings', 'bMulti', 'bCredits', 'bMissions', 'bMaps', 'bShop', 'hProfile']) {
   await pg.click('#' + id); await pg.waitForTimeout(400);
   await pg.screenshot({ path: OUT + 'panel-' + id + '.png' });

@@ -1,7 +1,7 @@
 // Compresse les modèles exportés par Blender (meshopt + quantification) : ~4× plus légers.
 // Pour les décors, l'exporteur de Blender écrit un COLOR_0 blanc et les vraies couleurs de sommet dans COLOR_1 :
 // on remet COLOR_1 à la place de COLOR_0 (le jeu lit COLOR_0).
-// Usage : npm run models:optimize   (après tools/assets/characters.py, zombies.py et props.py)
+// Usage : npm run models:optimize   (après tools/assets/hero.py, zombies.py et props.py)
 //         node scripts/optimize-models.mjs props   (seulement les fichiers dont le nom commence ainsi)
 import { readdirSync, renameSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

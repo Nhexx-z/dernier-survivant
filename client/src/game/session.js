@@ -1,4 +1,4 @@
-// Partie locale (solo ou coop sur le même écran) : la simulation tourne dans le navigateur.
+// Partie locale (solo) : la simulation tourne dans le navigateur.
 // Pas fixe de 30 Hz + interpolation à l'affichage : fluide à 60, 144 ou 240 images par seconde.
 import { World } from '../../../shared/world.js';
 import { SIM_DT } from '../../../shared/data.js';

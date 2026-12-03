@@ -7,25 +7,15 @@ export const SIM_DT = 1 / SIM_HZ;
 
 /* ---------- Survivants ---------- */
 // Les identifiants sont ceux des versions précédentes (compatibilité des sauvegardes).
+// Un seul survivant jouable (modèle fourni, riggé et animé par tools/assets/hero.py)
+export const SURVIVOR = 'nova';
 export const SHIPS = [
-  { id: 'nova',  name: 'Maxime', icon: 'cap',     color: '#3f8efc', cost: 0,    gems: 0,  hp: 0,  spd: 1,    start: { blaster: 1 },             desc: 'Équilibré. Commence avec le pistolet.' },
-  { id: 'orbis', name: 'Hugo',   icon: 'gift',    color: '#c4161c', cost: 400,  gems: 0,  hp: 20, spd: 1,    start: { blaster: 1, orbit: 1 },   desc: 'Bonnet de Noël vissé sur la tête. Pistolet et scies circulaires. +20 PV.' },
-  { id: 'volt',  name: 'Marquis', icon: 'goggles', color: '#ffc93c', cost: 800,  gems: 0,  hp: 0,  spd: 1.12, start: { blaster: 1, bolt: 1 },    desc: 'Pistolet et bobine Tesla. +12 % de vitesse.' },
-  { id: 'titan', name: 'Gaston', icon: 'beard',   color: '#ff7a3d', cost: 1400, gems: 0,  hp: 60, spd: 0.92, start: { blaster: 1, nova: 1 },    desc: 'Pistolet et onde explosive. +60 PV, plus lent.' },
-  { id: 'rex',   name: 'Rex',    icon: 'helmet',  color: '#6d8b3a', cost: 0,    gems: 25, hp: 30, spd: 1,    start: { shotgun: 1 },             desc: 'Ancien soldat. Fusil à pompe qui repousse tout. +30 PV.' },
-  { id: 'lina',  name: 'Lina',   icon: 'flame',   color: '#ff5a5f', cost: 0,    gems: 40, hp: 10, spd: 1.06, start: { flame: 1 },               desc: 'Pompière déchaînée. Le lance-flammes fait brûler les hordes.' },
+  { id: 'nova', name: 'Maxime', icon: 'cap', color: '#3f8efc', cost: 0, gems: 0, hp: 0, spd: 1, start: { blaster: 1 }, desc: 'Commence avec le pistolet.' },
 ];
 export const shipById = id => SHIPS.find(s => s.id === id) || SHIPS[0];
 
-// Apparence 3D de chaque survivant
-export const LOOKS = {
-  nova:  { shirt: '#3f8efc', pants: '#2f3d5c', hair: '#5d4037', skin: '#ffcc99', hat: 'cap', hatColor: '#e53935', shoes: '#3b3b3b' },
-  orbis: { shirt: '#9c5cf0', pants: '#3d3a5c', hair: '#ff7043', skin: '#f1c27d', hairStyle: 'pony', shoes: '#ffffff' },
-  volt:  { shirt: '#ffc93c', pants: '#37474f', hair: '#212121', skin: '#c68642', goggles: true, hairStyle: 'spiky', shoes: '#e53935' },
-  titan: { shirt: '#ff7a3d', pants: '#4e342e', hair: '#4e342e', skin: '#e0ac69', beard: true, big: true, hairStyle: 'short', shoes: '#3e2723' },
-  rex:   { shirt: '#6d8b3a', pants: '#4e4a3a', hair: '#3e2723', skin: '#d7a77a', hat: 'helmet', hatColor: '#4b5d2a', beard: true, shoes: '#2e2a22' },
-  lina:  { shirt: '#ffb300', pants: '#37474f', hair: '#e53935', skin: '#ffd5b0', hairStyle: 'pony', goggles: true, shoes: '#263238' },
-};
+// Apparence 3D (big : gabarit agrandi)
+export const LOOKS = { nova: {} };
 
 /* ---------- Bonus permanents (boutique solo) ---------- */
 export const PERMS = [
