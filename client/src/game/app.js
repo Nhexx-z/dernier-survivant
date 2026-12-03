@@ -174,8 +174,6 @@ export class App {
     this.themeDark = dark;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     if (this.hud) this.hud.dark = dark;
-    const b = document.getElementById('hTheme');
-    if (b) { b.innerHTML = icon(dark ? 'sun' : 'moon'); b.title = dark ? 'Passer en mode clair' : 'Passer en mode sombre'; }
   }
   applyQuality() {
     const q = this.save.settings.quality;

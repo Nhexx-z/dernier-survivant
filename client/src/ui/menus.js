@@ -107,6 +107,7 @@ export class Menus {
     a.audio.play('click');
     if (a.session && a.state === 'pause') { this.openPause(!!a.session.net); return; }
     if (a.session && a.session.net && a.overlay === 'pSettings') { a.setState('play', null); return; }
+    if (!a.session && a.net.room && a.overlay !== 'pLobby') { this.open('pLobby'); return; } // dans un salon : on y revient
     this.refreshHome();
     a.setState('menu', 'home');
   }
@@ -548,6 +549,7 @@ export class Menus {
   async renderClub() {
     if (this.socialGate('pClub', 'CLUB', 'shield')) return;
     const a = this.app, N = a.net, P = this.panel('pClub');
+    if (!P.querySelector('.clubcard, #cQ')) { P.innerHTML = this.head('CLUB', 'shield') + `<p class="muted">Chargement…</p>`; this.wireSocialClose('pClub'); }
     const r = await N.club();
     if (a.overlay !== 'pClub') return;
     if (!r.ok) { P.innerHTML = this.head('CLUB', 'shield') + `<p class="ferr">${esc(r.error)}</p>`; this.wireSocialClose('pClub'); return; }

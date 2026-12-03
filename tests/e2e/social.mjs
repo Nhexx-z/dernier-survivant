@@ -8,7 +8,8 @@ const URL = process.argv[2] || 'http://localhost:8080';
 const OUT = new globalThis.URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const errors = [], checks = [];
-const check = (ok, what) => { checks.push((ok ? 'OK   ' : 'ÉCHEC ') + what); if (!ok) process.exitCode = 1; };
+const check = (ok, what) => { checks.push((ok ? 'OK   ' : 'ÉCHEC ') + what); console.log((ok ? 'OK   ' : 'ÉCHEC ') + what); if (!ok) process.exitCode = 1; };
+const step = t => console.log('→', t);
 const browser = await chromium.launch();
 // attend qu'un élément contienne un texte (sondage toutes les 250 ms : le rendu 3D logiciel est lent)
 const waitText = (pg, sel, text, ms = 20000) => pg.waitForFunction(([s, t]) => { const e = document.querySelector(s); return !!e && e.textContent.includes(t); }, [sel, text], { timeout: ms, polling: 250 });
@@ -32,6 +33,8 @@ async function player(name) {
   return pg;
 }
 const A = await player('Ana' + tag), B = await player('Ben' + tag);
+step('comptes créés');
+process.on('unhandledRejection', async e => { console.log('ERREUR', e.message.split('\n')[0]); await A.screenshot({ path: OUT + 'social-fail-A.png' }).catch(() => {}); await B.screenshot({ path: OUT + 'social-fail-B.png' }).catch(() => {}); process.exit(1); });
 
 // Ana ajoute Ben
 await A.click('#bFriends');
@@ -50,13 +53,17 @@ await A.screenshot({ path: OUT + 'social-amis.png' });
 await A.keyboard.press('Escape'); await B.keyboard.press('Escape');
 
 // Ana crée un club, Ben le trouve et le rejoint
+step('club');
 await A.click('#bClub');
 await A.fill('#cName', 'Club ' + tag); await A.fill('#cDesc', 'Survivants du test');
 await A.click('#cNew button[type="submit"]');
 await A.waitForSelector('.clubcard', { timeout: 20000 });
+step('Ben cherche le club');
 await B.click('#bClub');
+await B.waitForSelector('#cQ', { timeout: 20000 });
 await B.fill('#cQ', tag); await B.click('#cSearch button[type="submit"]');
-await waitText(B, '#cRes', 'Club ' + tag);
+await B.waitForFunction(t => { const r = document.getElementById('cRes'); return r && r.querySelectorAll('[data-cj]').length === 1 && r.textContent.includes('Club ' + t); }, tag, { timeout: 20000, polling: 250 });
+step('Ben rejoint');
 await B.click('[data-cj]');
 await B.waitForSelector('.clubcard', { timeout: 20000 });
 check((await B.textContent('#cList')).includes('Ana' + tag), 'club : Ben voit Ana (chef) dans le club');
@@ -65,6 +72,7 @@ check(true, 'club : la liste d\'Ana se met à jour quand Ben arrive');
 await B.screenshot({ path: OUT + 'social-club.png' });
 await A.keyboard.press('Escape'); await B.keyboard.press('Escape');
 
+step('salon et invitation');
 // Ben crée un salon et invite Ana depuis le salon ; Ana rejoint depuis la notification
 await B.click('#bMode'); await B.click('[data-mode="multi"]'); await B.click('#bPlay');
 await B.waitForFunction(() => window.__app.net.status === 'online', null, { timeout: 20000, polling: 250 });
